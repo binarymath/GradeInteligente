@@ -1,7 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { BookOpen, Users, Layout, Plus, Layers, Search, Trash2, Pencil } from 'lucide-react';
+import { BookOpen, Users, Layout, Plus, Layers, Search, Trash2, Pencil, Clock, Check, X, Ban, CheckCircle2 } from 'lucide-react';
 import { uid } from '../utils';
 import { useDebounce } from '../hooks/useDebounce';
+import {
+  getTeacherAvatar,
+  getSafeSubjectColor,
+  getShiftMeta,
+  getTeacherUnavailableSummary,
+} from './registration/constants';
 
 const ActivitiesSection = ({ data, setData }) => {
   const [newActivity, setNewActivity] = useState({ teacherId: '', subjectId: '', classId: '', quantity: '', doubleLesson: false });
@@ -59,6 +65,40 @@ const ActivitiesSection = ({ data, setData }) => {
       return tName.includes(searchLower) || sName.includes(searchLower) || cName.includes(searchLower);
     });
   }, [debouncedFilter, teacherFilter, data.activities, data.teachers, data.subjects, data.classes]);
+
+  // Agrupa atividades filtradas por professor para exibição detalhada em cards ("Enturmados")
+  const groupedByTeacher = useMemo(() => {
+    const teacherMap = new Map((data.teachers || []).map(t => [t.id, t]));
+    const groups = new Map();
+
+    filteredActivities.forEach(act => {
+      const key = act.teacherId || '__sem_professor__';
+      if (!groups.has(key)) {
+        const teacher = teacherMap.get(act.teacherId) || {
+          id: key,
+          name: 'Sem professor definido',
+          shifts: [],
+          unavailable: [],
+        };
+        groups.set(key, {
+          teacher,
+          activities: [],
+          totalLessons: 0,
+          classIds: new Set(),
+          subjectIds: new Set(),
+        });
+      }
+      const group = groups.get(key);
+      group.activities.push(act);
+      group.totalLessons += Number(act.quantity) || 0;
+      if (act.classId) group.classIds.add(act.classId);
+      if (act.subjectId) group.subjectIds.add(act.subjectId);
+    });
+
+    return Array.from(groups.values()).sort((a, b) =>
+      a.teacher.name.localeCompare(b.teacher.name)
+    );
+  }, [filteredActivities, data.teachers]);
 
   const handleAddActivity = () => {
     if (bulkMode) {
@@ -424,16 +464,18 @@ const ActivitiesSection = ({ data, setData }) => {
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col min-h-0">
-        <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-col sm:flex-row justify-between items-center gap-4">
-          <div className="flex items-center gap-3">
-            <h3 className="font-bold text-slate-700 text-lg">Atividades Cadastradas</h3>
-            <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2.5 py-0.5 rounded-full">{filteredActivities.length}</span>
+        <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h3 className="font-bold text-slate-800 text-lg">Enturmados</h3>
+            <span className="bg-indigo-100 text-indigo-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
+              {groupedByTeacher.length} professor(es) • {filteredActivities.length} atribuição(ões)
+            </span>
           </div>
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-72">
             <input
               type="text"
-              placeholder="Buscar por professor, matéria..."
-              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+              placeholder="Buscar por professor, matéria, turma..."
+              className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none bg-white"
               value={filter}
               onChange={e => setFilter(e.target.value)}
             />
@@ -443,109 +485,249 @@ const ActivitiesSection = ({ data, setData }) => {
           </div>
         </div>
 
-        <div className="overflow-auto scrollbar-elegant">
-          <table className="w-full text-sm text-left min-w-[600px]">
-            <thead className="text-xs text-slate-500 uppercase bg-slate-50/50 border-b border-slate-100 sticky top-0">
-              <tr>
-                <th className="px-6 py-3 font-semibold">Professor</th>
-                <th className="px-6 py-3 font-semibold">Matéria</th>
-                <th className="px-6 py-3 font-semibold">Turma</th>
-                <th className="px-6 py-3 text-center font-semibold">Carga</th>
-                <th className="px-6 py-3 text-center font-semibold">Preferência</th>
-                <th className="px-6 py-3 text-right font-semibold">Ação</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredActivities.map(act => {
-                const tName = data.teachers.find(t => t.id === act.teacherId)?.name;
-                const sName = data.subjects.find(s => s.id === act.subjectId)?.name;
-                const cName = data.classes.find(c => c.id === act.classId)?.name;
-                const isEditing = editingActivityId === act.id;
+        <div className="p-4 sm:p-5 bg-slate-50/40">
+          {groupedByTeacher.length === 0 ? (
+            <div className="p-12 text-center text-slate-400 bg-white rounded-xl border-2 border-dashed border-slate-200">
+              <div className="flex flex-col items-center gap-2">
+                <Users size={40} className="opacity-25 mb-1" />
+                <p className="font-semibold text-slate-600">Nenhum professor enturmado encontrado</p>
+                <p className="text-xs text-slate-400">Adicione novas atribuições no formulário acima ou ajuste o filtro.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {groupedByTeacher.map(({ teacher, activities, totalLessons: teacherLessons, classIds, subjectIds }) => {
+                const avatar = getTeacherAvatar(teacher.name);
+                const shifts = teacher.shifts || [];
+                const unavailableSummary = getTeacherUnavailableSummary(teacher);
+
                 return (
-                  <tr key={act.id} className="hover:bg-slate-50/80 transition-colors group">
-                    {/* Professor */}
-                    <td className="px-6 py-4 font-medium text-slate-700">
-                      {isEditing ? (
-                        <select className="border border-slate-300 rounded px-2 py-1 text-xs bg-white" value={editActivity.teacherId} onChange={e => setEditActivity({ ...editActivity, teacherId: e.target.value })}>
-                          <option value="">Prof...</option>
-                          {data.teachers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                        </select>
-                      ) : (
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 font-bold text-xs">{tName?.charAt(0)}</div>
-                          {tName}
+                  <div
+                    key={teacher.id}
+                    className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md hover:border-indigo-200 transition-all flex flex-col overflow-hidden"
+                  >
+                    {/* Cabeçalho com detalhes do Professor */}
+                    <div className="p-4 bg-gradient-to-r from-slate-50 to-white border-b border-slate-100 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`w-11 h-11 rounded-full border font-extrabold text-sm flex items-center justify-center shrink-0 ${avatar.paletteClass}`}
+                        >
+                          {avatar.initials}
                         </div>
-                      )}
-                    </td>
-                    {/* Matéria */}
-                    <td className="px-6 py-4 text-slate-600">
-                      {isEditing ? (
-                        <select className="border border-slate-300 rounded px-2 py-1 text-xs bg-white" value={editActivity.subjectId} onChange={e => setEditActivity({ ...editActivity, subjectId: e.target.value })}>
-                          <option value="">Mat...</option>
-                          {data.subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                        </select>
-                      ) : sName}
-                    </td>
-                    {/* Turma */}
-                    <td className="px-6 py-4 text-slate-600">
-                      {isEditing ? (
-                        <select className="border border-slate-300 rounded px-2 py-1 text-xs bg-white" value={editActivity.classId} onChange={e => setEditActivity({ ...editActivity, classId: e.target.value })}>
-                          <option value="">Tur...</option>
-                          {data.classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">{cName}</span>
-                      )}
-                    </td>
-                    {/* Carga */}
-                    <td className="px-6 py-4 text-center">
-                      {isEditing ? (
-                        <input type="number" min="1" max="10" className="w-16 border border-slate-300 rounded px-2 py-1 text-xs text-center" value={editActivity.quantity} onChange={e => setEditActivity({ ...editActivity, quantity: e.target.value })} />
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-1 rounded bg-slate-100 text-slate-700 text-xs font-semibold">{act.quantity} aulas</span>
-                      )}
-                    </td>
-                    {/* Preferência */}
-                    <td className="px-6 py-4 text-center">
-                      {isEditing ? (
-                        <label className="inline-flex items-center gap-1 text-xs">
-                          <input type="checkbox" checked={editActivity.doubleLesson} onChange={e => setEditActivity({ ...editActivity, doubleLesson: e.target.checked })} className="h-3 w-3 rounded border-slate-300 text-purple-600" />
-                          <span>Dupla</span>
-                        </label>
-                      ) : (
-                        act.doubleLesson ? <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-purple-100 text-purple-700 text-xs font-semibold"><Layers size={12} /> Dupla</span> : <span className="text-[10px] text-slate-400">—</span>
-                      )}
-                    </td>
-                    {/* Ação */}
-                    <td className="px-6 py-4 text-right">
-                      {isEditing ? (
-                        <div className="flex justify-end gap-2">
-                          <button onClick={saveEditActivity} className="px-3 py-1.5 text-xs font-medium rounded-md bg-indigo-600 text-white hover:bg-indigo-700">Salvar</button>
-                          <button onClick={cancelEditActivity} className="px-3 py-1.5 text-xs font-medium rounded-md bg-slate-200 text-slate-700 hover:bg-slate-300">Cancelar</button>
+                        <div className="min-w-0 flex-1">
+                          <h4
+                            className="font-bold text-slate-800 text-sm sm:text-base truncate"
+                            title={teacher.name}
+                          >
+                            {teacher.name}
+                          </h4>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {shifts.length > 0 ? (
+                              shifts.map((shiftValue) => {
+                                const meta = getShiftMeta(shiftValue);
+                                return (
+                                  <span
+                                    key={shiftValue}
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${meta.badgeClass}`}
+                                  >
+                                    {meta.shortLabel}
+                                  </span>
+                                );
+                              })
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
+                                Todos os turnos
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      ) : (
-                        <div className="flex justify-end gap-2">
-                          <button onClick={() => startEditActivity(act)} className="text-slate-400 hover:text-indigo-600 p-2 transition-colors" title="Editar"><Pencil size={16} /></button>
-                          <button onClick={() => setData(prev => ({ ...prev, activities: prev.activities.filter(a => a.id !== act.id) }))} className="text-slate-400 hover:text-red-600 p-2 transition-colors" title="Excluir"><Trash2 size={16} /></button>
+                      </div>
+
+                      {/* Métricas detalhadas do professor */}
+                      <div className="grid grid-cols-3 gap-2 pt-1">
+                        <div className="bg-indigo-50/70 border border-indigo-100 rounded-lg px-2.5 py-1.5 text-center">
+                          <span className="block text-[10px] font-semibold text-indigo-600 uppercase">Carga</span>
+                          <span className="text-sm font-extrabold text-indigo-800">{teacherLessons} aulas</span>
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-              {filteredActivities.length === 0 && (
-                <tr>
-                  <td colSpan="6" className="p-12 text-center text-slate-400 bg-slate-50/30">
-                    <div className="flex flex-col items-center gap-2">
-                      <BookOpen size={40} className="opacity-20 mb-2" />
-                      <p className="font-medium">Nenhuma atividade encontrada</p>
-                      <p className="text-xs">Adicione novas atividades no formulário acima</p>
+                        <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-center">
+                          <span className="block text-[10px] font-semibold text-slate-500 uppercase">Turmas</span>
+                          <span className="text-sm font-extrabold text-slate-800">{classIds.size}</span>
+                        </div>
+                        <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-center">
+                          <span className="block text-[10px] font-semibold text-slate-500 uppercase">Matérias</span>
+                          <span className="text-sm font-extrabold text-slate-800">{subjectIds.size}</span>
+                        </div>
+                      </div>
+
+                      {/* Resumo de disponibilidade do professor */}
+                      <div className="flex items-center justify-between text-[11px] pt-0.5">
+                        {unavailableSummary.totalBlocked === 0 ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                            <CheckCircle2 size={13} className="text-emerald-600" />
+                            Disponível em todos os horários
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-rose-700 font-medium">
+                            <Ban size={13} className="text-rose-500" />
+                            {unavailableSummary.totalBlocked} bloqueio(s) (H. Extra)
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+
+                    {/* Lista de turmas/matérias atribuídas a este professor */}
+                    <div className="p-3.5 space-y-2.5 flex-1 bg-white">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-0.5">
+                        Turmas e Matérias Enturmadas ({activities.length})
+                      </p>
+                      {activities.map((act) => {
+                        const subject = data.subjects.find(s => s.id === act.subjectId);
+                        const cls = data.classes.find(c => c.id === act.classId);
+                        const subjectColor = getSafeSubjectColor(subject?.colorIndex);
+                        const isEditing = editingActivityId === act.id;
+
+                        if (isEditing) {
+                          return (
+                            <div
+                              key={act.id}
+                              className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2.5"
+                            >
+                              <div className="grid grid-cols-1 gap-2">
+                                <div>
+                                  <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Professor</label>
+                                  <select
+                                    className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white outline-none focus:border-indigo-500"
+                                    value={editActivity.teacherId}
+                                    onChange={e => setEditActivity({ ...editActivity, teacherId: e.target.value })}
+                                  >
+                                    <option value="">Prof...</option>
+                                    {data.teachers.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                                  </select>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Matéria</label>
+                                    <select
+                                      className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white outline-none focus:border-indigo-500"
+                                      value={editActivity.subjectId}
+                                      onChange={e => setEditActivity({ ...editActivity, subjectId: e.target.value })}
+                                    >
+                                      <option value="">Mat...</option>
+                                      {data.subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-600 block mb-0.5">Turma</label>
+                                    <select
+                                      className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white outline-none focus:border-indigo-500"
+                                      value={editActivity.classId}
+                                      onChange={e => setEditActivity({ ...editActivity, classId: e.target.value })}
+                                    >
+                                      <option value="">Tur...</option>
+                                      {data.classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                    </select>
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <label className="text-[10px] font-bold text-slate-600">Aulas:</label>
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      max="10"
+                                      className="w-16 border border-slate-300 rounded-lg px-2 py-1 text-xs text-center font-semibold bg-white"
+                                      value={editActivity.quantity}
+                                      onChange={e => setEditActivity({ ...editActivity, quantity: e.target.value === '' ? '' : parseInt(e.target.value, 10) })}
+                                    />
+                                  </div>
+                                  <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={editActivity.doubleLesson}
+                                      onChange={e => setEditActivity({ ...editActivity, doubleLesson: e.target.checked })}
+                                      className="h-3.5 w-3.5 rounded border-slate-300 text-purple-600"
+                                    />
+                                    <span>Aula dupla</span>
+                                  </label>
+                                </div>
+                              </div>
+                              <div className="flex justify-end gap-1.5 pt-1 border-t border-indigo-100">
+                                <button
+                                  type="button"
+                                  onClick={cancelEditActivity}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                                >
+                                  <X size={12} /> Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={saveEditActivity}
+                                  className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                                >
+                                  <Check size={12} /> Salvar
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={act.id}
+                            className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-white hover:border-indigo-200 transition-colors flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${subjectColor.swatch}`} />
+                                <span className="font-semibold text-xs text-slate-800 truncate">
+                                  {subject?.name || 'Matéria removida'}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 pl-4">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                  {cls?.name || 'Turma removida'}
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                                  <Clock size={10} className="text-slate-400" />
+                                  {act.quantity} aula(s)
+                                </span>
+                                {act.doubleLesson && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-semibold">
+                                    <Layers size={10} /> Dupla
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => startEditActivity(act)}
+                                className="text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 p-1.5 rounded-lg transition-colors"
+                                title="Editar atribuição"
+                                aria-label="Editar atribuição"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setData(prev => ({ ...prev, activities: prev.activities.filter(a => a.id !== act.id) }))}
+                                className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors"
+                                title="Excluir atribuição"
+                                aria-label="Excluir atribuição"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

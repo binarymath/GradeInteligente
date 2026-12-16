@@ -1,5 +1,6 @@
 import { saveAs } from 'file-saver';
 import { DAYS } from '../utils';
+import { buildStudyScheduleMatrix } from './studyScheduleHelper';
 
 /**
  * Helper to get standardized filename
@@ -14,6 +15,8 @@ function getFileName(viewMode, selectedEntity, data) {
     entityName = data.subjects.find(s => s.id === selectedEntity)?.name || 'Matéria';
   } else if (viewMode === 'day') {
     entityName = selectedEntity || 'Dia';
+  } else if (viewMode === 'study') {
+    entityName = 'Horario_de_Estudo';
   }
   // Remove caracteres inválidos para nome de arquivo
   const safeName = entityName.replace(/[<>:"/\\|?*]/g, '');
@@ -114,10 +117,96 @@ export async function exportPDF({ viewMode, selectedEntity, data, displayPeriods
  * @param {string|string[]} params.selectedEntities
  * @param {Object} params.data Estado completo
  */
-export async function exportExcel({ viewMode, selectedEntities, data, filteredClassIds = null }) {
+export async function exportExcel({
+  viewMode,
+  selectedEntities,
+  data,
+  filteredClassIds = null,
+  filterShift = 'Todos',
+  studyTeacherIds = null,
+  studySubjectIds = null,
+  calendarSettings = {},
+}) {
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   const dateStr = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+
+  if (viewMode === 'study') {
+    const studyMatrix = buildStudyScheduleMatrix({
+      data,
+      calendarSettings,
+      filterShift,
+      selectedTeacherIds: studyTeacherIds,
+      selectedSubjectIds: studySubjectIds,
+    });
+
+    const worksheet = workbook.addWorksheet('Horário de Estudo');
+    const headers = ['Horário', ...DAYS];
+
+    const title =
+      filterShift && filterShift !== 'Todos'
+        ? `Horários de Estudos (${filterShift})`
+        : 'Horários de Estudos (Todos os Turnos)';
+
+    const titleRow = worksheet.insertRow(1, [title]);
+    worksheet.mergeCells(1, 1, 1, headers.length);
+    titleRow.font = { size: 15, bold: true };
+    titleRow.alignment = { horizontal: 'center', vertical: 'middle' };
+    titleRow.height = 30;
+
+    const headerRow = worksheet.insertRow(2, headers);
+    for (let i = 1; i <= headers.length; i++) {
+      const cell = headerRow.getCell(i);
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F46E5' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    }
+
+    worksheet.getColumn(1).width = 20;
+    for (let i = 2; i <= headers.length; i++) worksheet.getColumn(i).width = 28;
+
+    studyMatrix.visibleSlots.forEach((slot) => {
+      const row = worksheet.addRow([`${slot.start} - ${slot.end}`, '', '', '', '', '']);
+      row.getCell(1).font = { bold: true };
+      row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+      row.getCell(1).border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+
+      if (slot.type !== 'aula') {
+        row.height = 24;
+        worksheet.mergeCells(row.number, 1, row.number, headers.length);
+        const cell = row.getCell(1);
+        cell.value = `${slot.start} - ${slot.end}   ---   ${slot.type.toUpperCase()}   ---`;
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEEEEE' } };
+        cell.font = { italic: true, color: { argb: 'FF888888' }, bold: true };
+        return;
+      }
+
+      let maxLines = 1;
+      DAYS.forEach((_, dayIdx) => {
+        const list = studyMatrix.cells[`${dayIdx}-${slot.absoluteIndex}`] || [];
+        maxLines = Math.max(maxLines, list.length);
+        const cell = row.getCell(dayIdx + 2);
+        cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+        cell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+
+        if (list.length > 0) {
+          cell.value = list.map(({ teacher }) => teacher.name).join('\n');
+          cell.font = { color: { argb: 'FF1E293B' } };
+        } else {
+          cell.value = 'Todos em sala';
+          cell.font = { italic: true, color: { argb: 'FF94A3B8' } };
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        }
+      });
+
+      row.height = Math.max(30, maxLines * 18);
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/octet-stream' });
+    saveAs(blob, `Horario_de_Estudo_${dateStr}.xlsx`);
+    return;
+  }
 
   // Ensure array
   const entities = Array.isArray(selectedEntities) ? selectedEntities : [selectedEntities];
@@ -384,7 +473,93 @@ export async function exportExcel({ viewMode, selectedEntities, data, filteredCl
  * @param {Array} params.displayPeriods Períodos filtrados
  * @param {'combined'|'separate'} [params.mode='combined'] Modo de exportação
  */
-export async function exportDOC({ viewMode, selectedEntities, data, displayPeriods, filteredClassIds = null, mode = 'combined' }) {
+export async function exportDOC({
+  viewMode,
+  selectedEntities,
+  data,
+  displayPeriods,
+  filteredClassIds = null,
+  mode = 'combined',
+  filterShift = 'Todos',
+  studyTeacherIds = null,
+  studySubjectIds = null,
+  calendarSettings = {},
+}) {
+  const dateStr = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+
+  if (viewMode === 'study') {
+    const studyMatrix = buildStudyScheduleMatrix({
+      data,
+      calendarSettings,
+      filterShift,
+      selectedTeacherIds: studyTeacherIds,
+      selectedSubjectIds: studySubjectIds,
+    });
+    const subtitle =
+      filterShift && filterShift !== 'Todos'
+        ? `Horários de Estudos (${filterShift})`
+        : 'Horários de Estudos (Todos os Turnos)';
+
+    let html = `
+      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+      <head>
+        <meta charset="utf-8">
+        <title>Horários de Estudos - ${dateStr}</title>
+        <style>
+          @page { size: 29.7cm 21cm; margin: 0.6cm; mso-page-orientation: landscape; }
+          body { font-family: Arial, sans-serif; font-size: 11px; }
+          h1 { text-align: center; font-size: 16px; margin: 0 0 4px 0; }
+          h2 { text-align: center; font-size: 13px; color: #444; margin: 0 0 12px 0; }
+          table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+          th, td { border: 1px solid #333; padding: 4px; text-align: left; vertical-align: top; font-size: 10px; word-wrap: break-word; }
+          th { background-color: #f0f0f0; color: #333; text-align: center; font-weight: bold; }
+          .break { background-color: #e2e8f0; text-align: center; font-weight: bold; color: #475569; }
+          .empty { color: #94a3b8; font-style: italic; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <h1>Horários de Estudos</h1>
+        <h2>${subtitle}</h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 12%;">Horário</th>
+              ${DAYS.map((d) => `<th>${d}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+    `;
+
+    studyMatrix.visibleSlots.forEach((slot) => {
+      html += `<tr><td style="text-align:center; font-weight:bold;">${slot.start} - ${slot.end}</td>`;
+      if (slot.type !== 'aula') {
+        html += `<td colspan="5" class="break">${slot.type.toUpperCase()}</td>`;
+      } else {
+        DAYS.forEach((_, dayIdx) => {
+          const list = studyMatrix.cells[`${dayIdx}-${slot.absoluteIndex}`] || [];
+          if (list.length > 0) {
+            const content = list.map(({ teacher }) => teacher.name).join('<br>');
+            html += `<td>${content}</td>`;
+          } else {
+            html += `<td class="empty">Todos em sala</td>`;
+          }
+        });
+      }
+      html += `</tr>`;
+    });
+
+    html += `
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([html], { type: 'application/msword;charset=utf-8' });
+    saveAs(blob, `Horario_de_Estudo_${dateStr}.doc`);
+    return;
+  }
+
   // Ensure array
   const entities = Array.isArray(selectedEntities) ? selectedEntities : [selectedEntities];
   const uniqueEntities = [...new Set(entities.filter(Boolean))];
@@ -394,7 +569,6 @@ export async function exportDOC({ viewMode, selectedEntities, data, displayPerio
     return;
   }
 
-  const dateStr = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
   const titleText = `Grade Horária - ${new Date().toLocaleDateString('pt-BR')}`;
 
   // Helper function to generate HTML for a specific set of entities (single or all)

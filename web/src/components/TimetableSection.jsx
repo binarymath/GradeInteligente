@@ -1,12 +1,28 @@
-import React, { useState } from 'react';
-import { Calendar, Plus, Trash2, Pencil, X } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Calendar, Plus, Trash2, Pencil, X, BookOpen } from 'lucide-react';
 import { DAYS } from '../utils';
 import { useDisplayPeriods } from '../hooks/useDisplayPeriods';
 import { computeSlotShift } from '../utils/time';
 import { generateICSForClass, generateICSForTeacher } from '../utils/icsUtils';
 import { getEntityColorStyle } from '../utils/colors';
+import {
+  buildStudyScheduleMatrix,
+  getSlotDurationMinutes,
+  slotMatchesShiftFilter,
+} from '../services/studyScheduleHelper';
 
-const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, setCalendarSettings, showAgendaControls = true, filterShift = 'Todos', filteredClassIds = null }) => {
+const TimetableSection = ({
+  data,
+  viewMode,
+  selectedEntity,
+  calendarSettings,
+  setCalendarSettings,
+  showAgendaControls = true,
+  filterShift = 'Todos',
+  filteredClassIds = null,
+  studyTeacherIds = null,
+  studySubjectIds = null,
+}) => {
   const displayPeriods = useDisplayPeriods({ data, viewMode, selectedEntity });
   // Se o filtro global for "Todos", aplica por padrão o Turno da entidade (quando disponível)
   let effectiveShift = filterShift;
@@ -129,6 +145,11 @@ const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, se
 
   // Resolver nome da entidade para o cabeçalho de impressão
   const getEntityName = () => {
+    if (viewMode === 'study') {
+      return filterShift && filterShift !== 'Todos'
+        ? `Horários de Estudos (${filterShift})`
+        : 'Horários de Estudos (Todos os Turnos)';
+    }
     if (!selectedEntity) return 'Grade Geral';
     if (viewMode === 'class') return data.classes.find(c => c.id === selectedEntity)?.name || 'Turma';
     if (viewMode === 'teacher') return data.teachers.find(t => t.id === selectedEntity)?.name || 'Professor';
@@ -138,12 +159,24 @@ const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, se
   };
 
   const getEntityLabel = () => {
+    if (viewMode === 'study') return 'Horário de Estudo';
     if (viewMode === 'class') return 'Turma';
     if (viewMode === 'teacher') return 'Professor';
     if (viewMode === 'subject') return 'Disciplina';
     if (viewMode === 'day') return 'Dia';
     return '';
   };
+
+  const studyMatrix = useMemo(() => {
+    if (viewMode !== 'study') return null;
+    return buildStudyScheduleMatrix({
+      data,
+      calendarSettings,
+      filterShift: effectiveShift,
+      selectedTeacherIds: studyTeacherIds,
+      selectedSubjectIds: studySubjectIds,
+    });
+  }, [viewMode, data, calendarSettings, effectiveShift, studyTeacherIds, studySubjectIds]);
 
   const entityName = getEntityName();
   const entityLabel = getEntityLabel();
@@ -340,16 +373,26 @@ const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, se
           </div>
         </div>
       ) : (
-        <div className="p-4 border-b border-slate-100 bg-slate-50 flex justify-between items-center print:hidden">
+        <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-wrap justify-between items-center gap-3 print:hidden">
           <div className="flex items-center gap-3">
             <div className="bg-indigo-100 p-2 rounded-lg text-indigo-600">
-              <Calendar size={20} />
+              {viewMode === 'study' ? <BookOpen size={20} /> : <Calendar size={20} />}
             </div>
             <div className="flex flex-col">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{entityLabel}</span>
-              <h3 className="text-lg font-bold text-slate-800 leading-none">{entityName}</h3>
+              <h3 className="text-lg font-bold text-slate-800 leading-none mt-0.5">{entityName}</h3>
             </div>
           </div>
+          {viewMode === 'study' && studyMatrix && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-full bg-transparent border border-slate-300 font-semibold text-slate-700">
+                {studyMatrix.analyzedTeachersCount} professor(es) analisado(s)
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-transparent border border-slate-300 font-semibold text-slate-700">
+                {studyMatrix.totalStudyWindows} horário(s) de estudo na semana
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -393,24 +436,18 @@ const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, se
           </thead>
           <tbody>
             {displayPeriods
-              .filter(slot => {
-                if (effectiveShift === 'Todos') return true;
-
-                const slotShift = computeSlotShift(slot);
-                if (effectiveShift === 'Integral (Manhã e Tarde)') {
-                  return slotShift === 'Manhã' || slotShift === 'Tarde' || slotShift === 'Integral (Manhã e Tarde)';
-                }
-                if (effectiveShift === 'Integral (Tarde e Noite)') {
-                  return slotShift === 'Tarde' || slotShift === 'Noite' || slotShift === 'Integral (Tarde e Noite)';
-                }
-
-                return slotShift === effectiveShift;
-              })
+              .filter(slot => slotMatchesShiftFilter(slot, effectiveShift))
               .map((slot, idx) => {
                 const absoluteIndex = data.timeSlots.findIndex(s => s.id === slot.id);
+                const durationMin = getSlotDurationMinutes(slot);
                 return (
                   <tr key={slot.id}>
-                    <td className="border p-2 font-bold whitespace-nowrap">{slot.start} - {slot.end}</td>
+                    <td className="border p-2 font-bold whitespace-nowrap align-top">
+                      <div>{slot.start} - {slot.end}</div>
+                      {viewMode === 'study' && slot.type === 'aula' && durationMin && (
+                        <div className="text-[10px] font-medium text-slate-400 mt-0.5">{durationMin} min</div>
+                      )}
+                    </td>
                     {slot.type !== 'aula' ? (
                       <td colSpan={viewMode === 'day' ?
                         (filteredClassIds === null ? data.classes.length : filteredClassIds.length)
@@ -455,7 +492,32 @@ const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, se
                           const timeKey = `${DAYS[dayIdx]}-${absoluteIndex}`;
                           let cellContent = null;
 
-                          if (viewMode === 'class') {
+                          if (viewMode === 'study') {
+                            const freeTeachers = studyMatrix?.cells[`${dayIdx}-${absoluteIndex}`] || [];
+                            if (freeTeachers.length > 0) {
+                              cellContent = (
+                                <div className="flex flex-col gap-1">
+                                  {freeTeachers.map(({ teacher }) => (
+                                    <div
+                                      key={teacher.id}
+                                      className="text-[11px] px-2 py-1 rounded-md border leading-tight bg-transparent border-slate-300 text-slate-800"
+                                    >
+                                      <span className="font-semibold block truncate">{teacher.name}</span>
+                                    </div>
+                                  ))}
+                                  <div className="text-[10px] text-slate-400 font-medium pt-0.5 text-right print:hidden">
+                                    {freeTeachers.length} prof(s)
+                                  </div>
+                                </div>
+                              );
+                            } else {
+                              cellContent = (
+                                <div className="text-[11px] text-slate-400 italic text-center py-1">
+                                  Todos em sala
+                                </div>
+                              );
+                            }
+                          } else if (viewMode === 'class') {
                             const scheduleKey = `${selectedEntity}-${timeKey}`;
                             const entry = data.schedule[scheduleKey];
                             if (entry) {
@@ -494,6 +556,18 @@ const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, se
                                     <div className="opacity-75">{cls?.name}</div>
                                   </div>
                                 );
+                              } else {
+                                const currentTeacher = data.teachers.find(t => t.id === selectedEntity);
+                                const isUnavailable = Array.isArray(currentTeacher?.unavailable) && currentTeacher.unavailable.includes(timeKey);
+                                cellContent = isUnavailable ? (
+                                  <div className="text-[11px] px-2 py-1 rounded bg-transparent border border-slate-200 text-slate-400 text-center font-medium">
+                                    H. Extra
+                                  </div>
+                                ) : (
+                                  <div className="text-[11px] px-2 py-1 rounded bg-transparent border border-slate-300 text-slate-700 text-center font-semibold">
+                                    Horário de Estudo
+                                  </div>
+                                );
                               }
                             }
                           } else if (viewMode === 'subject') {
@@ -514,18 +588,14 @@ const TimetableSection = ({ data, viewMode, selectedEntity, calendarSettings, se
                               );
                             }
                           }
-                          return <td key={dayIdx} className="border p-2">{cellContent}</td>;
+                          return <td key={dayIdx} className="border p-2 align-top">{cellContent}</td>;
                         })
                       ))
                     )}
                   </tr>
                 );
               })}
-            {displayPeriods.filter(slot => {
-              if (effectiveShift === 'Todos') return true;
-              if (effectiveShift.startsWith('Integral')) return slot.shift === effectiveShift;
-              return computeSlotShift(slot) === effectiveShift;
-            }).length === 0 && (
+            {displayPeriods.filter(slot => slotMatchesShiftFilter(slot, effectiveShift)).length === 0 && (
                 <tr>
                   <td colSpan={6} className="border p-4 text-center text-slate-500 bg-slate-50">
                     Nenhum horário para o Turno selecionado.

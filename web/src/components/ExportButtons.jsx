@@ -8,8 +8,20 @@ import { exportICS, exportIncrementalICS } from '../services/icsExporter';
  * Mostra ICS apenas se calendarSettings for fornecido.
  * Mostra ICS Incremental apenas se houver eventos de dias específicos.
  */
-const ExportButtons = ({ viewMode, selectedEntities, data, displayPeriods, calendarSettings, filteredClassIds = null }) => {
-  const disabled = !selectedEntities || selectedEntities.length === 0;
+const ExportButtons = ({
+  viewMode,
+  selectedEntities,
+  data,
+  displayPeriods,
+  calendarSettings,
+  filteredClassIds = null,
+  filterShift = 'Todos',
+  studyTeacherIds = null,
+  studySubjectIds = null,
+}) => {
+  const disabled = viewMode === 'study'
+    ? (data?.timeSlots || []).length === 0
+    : (!selectedEntities || selectedEntities.length === 0);
   const hasSpecificDayEvents = calendarSettings?.specificDayEvents?.length > 0;
   // For single-item exporters (legacy PDF/DOC support if not updated yet), take first
   const firstEntity = selectedEntities?.[0];
@@ -30,7 +42,18 @@ const ExportButtons = ({ viewMode, selectedEntities, data, displayPeriods, calen
   }, []);
 
   const handleDocExport = (mode) => {
-    exportDOC({ viewMode, selectedEntities, data, displayPeriods, filteredClassIds, mode }); // mode: 'combined' | 'separate'
+    exportDOC({
+      viewMode,
+      selectedEntities,
+      data,
+      displayPeriods,
+      filteredClassIds,
+      mode,
+      filterShift,
+      studyTeacherIds,
+      studySubjectIds,
+      calendarSettings,
+    }); // mode: 'combined' | 'separate'
     setDocDropdownOpen(false);
   };
 
@@ -78,7 +101,16 @@ const ExportButtons = ({ viewMode, selectedEntities, data, displayPeriods, calen
       </button>
       <button
         type="button"
-        onClick={() => exportExcel({ viewMode, selectedEntities, data, filteredClassIds })}
+        onClick={() => exportExcel({
+          viewMode,
+          selectedEntities,
+          data,
+          filteredClassIds,
+          filterShift,
+          studyTeacherIds,
+          studySubjectIds,
+          calendarSettings,
+        })}
         disabled={disabled}
         title="Exportar Excel"
         className={`${commonCls} bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700`}

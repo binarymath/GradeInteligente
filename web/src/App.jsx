@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
-  Layout, Settings, Clock, BookOpen, Calendar, Menu, X, ChevronLeft, ChevronRight, Upload, Download, AlertTriangle, Info, Edit3, Rocket, ChevronUp, ChevronDown, Printer
+  Layout, Settings, Clock, BookOpen, Calendar, Menu, X, ChevronLeft, ChevronRight, Upload, Download, AlertTriangle, Info, Edit3, Rocket, ChevronUp, ChevronDown, Printer, FileSpreadsheet
 } from 'lucide-react';
 import { DAYS } from './utils';
 import { migrateData } from './services/DataMigration';
@@ -16,11 +16,16 @@ import AgendaSection from './components/AgendaSection';
 import AboutSection from './components/AboutSection';
 import ManualEditSection from './components/ManualEditSection';
 import ExportButtons from './components/ExportButtons';
+import GenerateActionBar from './components/GenerateActionBar';
+import GoogleSheetImportModal from './components/import/GoogleSheetImportModal';
 import { useGradeData } from './hooks/useGradeData';
 
 import { exportBackup, importBackup } from './services/stateService';
 import { generateScheduleAsync, smartRepairAsync } from './services/scheduleService';
 import { generateScheduleWithSolver } from './services/solverService';
+import { validateSchedulePrerequisites } from './services/preFlightValidator';
+import { isTeacherCompatibleWithShiftFilter } from './services/studyScheduleHelper';
+import { mergeImportedData } from './services/spreadsheetImportService';
 
 const App = () => {
   // ── Estado global: persistência gerida pelo useGradeData via TanStack Query ──
@@ -85,6 +90,8 @@ const App = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
   const [selectedShift, setSelectedShift] = useState('Todos');
+  const [studyTeacherFilter, setStudyTeacherFilter] = useState(null); // null = Todos os Professores, [] = Nenhum
+  const [isSheetImportOpen, setIsSheetImportOpen] = useState(false);
   // calendarSettings e setCalendarSettings agora vêm do useGradeData hook (acima)
 
   const [showLog, setShowLog] = useState(true);
@@ -218,6 +225,25 @@ const App = () => {
     }
   }, []);
 
+  const handleConfirmSheetImport = useCallback((importedData, { strategy } = {}) => {
+    setData((prev) =>
+      strategy === 'merge' ? mergeImportedData(prev, importedData) : importedData
+    );
+    setSelectedEntities([]);
+    setStudyTeacherFilter(null);
+    setIsVerified(false);
+    setHasVerifiedOnce(true);
+    setShowLog(true);
+    setGenerationLog([
+      '✅ Planilha importada com sucesso!',
+      `   • ${(importedData.timeSlots || []).filter((s) => s.type === 'aula').length} horário(s) de aula | ${(importedData.subjects || []).length} matéria(s) | ${(importedData.classes || []).length} turma(s) | ${(importedData.teachers || []).length} professor(es)`,
+      `   • ${(importedData.activities || []).length} atribuição(ões) (${(importedData.activities || []).reduce((sum, a) => sum + (Number(a.quantity) || 0), 0)} aula(s)/semana)`,
+      '',
+      '💡 Próximo passo: clique em "Gerar Grade Flash" (ou "Gerar Grade Local") acima para gerar a grade.',
+    ]);
+    setView('generate');
+  }, [setData]);
+
   const verifySchedule = useCallback(() => {
     setGenerating(true);
     setGenerationLog(['🔍 Verificando grade restaurada...']);
@@ -231,34 +257,11 @@ const App = () => {
       const log = ['🔍 Verificando grade restaurada...'];
 
       if (!data.schedule || Object.keys(data.schedule).length === 0) {
-        // 🔴 FIX: Verificar se realmente não há grade OU se há turmas sem horários
-        const classesWithoutSlots = (data.classes || []).filter(cls => {
-          const hasActiveSlotsByDay = cls.activeSlotsByDay && Object.keys(cls.activeSlotsByDay).length > 0;
-          const hasActiveSlots = cls.activeSlots && Array.isArray(cls.activeSlots) && cls.activeSlots.length > 0;
-          return !hasActiveSlotsByDay && !hasActiveSlots;
-        });
-
-        if (classesWithoutSlots.length > 0) {
-          log.push('');
-          log.push('🚨 PROBLEMA IDENTIFICADO:');
-          log.push('As seguinte turma(s) NÃO possuem horários cadastrados:');
-          classesWithoutSlots.forEach(cls => {
-            log.push(`   • ${cls.name || cls.id}`);
-          });
-          log.push('');
-          log.push('Para gerar a grade, você precisa:');
-          log.push('1. Ir em "Dados" → "Turmas"');
-          log.push('2. Editar cada turma acima e selecionar os horários permitidos');
-          log.push('3. Salvar e tentar gerar de novo');
-        } else {
-          log.push('⚠️ Nenhuma grade encontrada.');
-          log.push('');
-          log.push('Para gerar sua primeira grade:');
-          log.push('1. Clique em "Verificar"');
-          log.push('2. Aguarde o processamento (2-3 minutos)');
-          log.push('3. A grade será gerada automaticamente');
-        }
-        setGenerationLog(log);
+        const preCheck = validateSchedulePrerequisites(data);
+        setShowLog(true);
+        setGenerationLog(preCheck.logLines);
+        setIsVerified(preCheck.canGenerate);
+        setHasVerifiedOnce(true);
         setGenerating(false);
         return;
       }
@@ -783,7 +786,17 @@ const App = () => {
   }, [data]);
 
   const generateSchedule = useCallback(() => {
+    const preCheck = validateSchedulePrerequisites(data);
+    if (!preCheck.canGenerate) {
+      setShowLog(true);
+      setGenerationLog(preCheck.logLines);
+      setIsVerified(false);
+      return;
+    }
+
+    setShowLog(true);
     setIsVerified(true); // Ao gerar, marca como verificado
+    setHasVerifiedOnce(true);
 
     // Terminar worker anterior (se o utilizador clicou novamente antes de terminar)
     if (workerRef.current) {
@@ -800,6 +813,15 @@ const App = () => {
   }, [data]);
 
   const generateScheduleCsp = useCallback(async () => {
+    const preCheck = validateSchedulePrerequisites(data);
+    if (!preCheck.canGenerate) {
+      setShowLog(true);
+      setGenerationLog(preCheck.logLines);
+      setIsVerified(false);
+      return;
+    }
+
+    setShowLog(true);
     // Terminar worker local anterior para evitar concorrência de engines
     if (workerRef.current) {
       workerRef.current.terminate();
@@ -853,7 +875,6 @@ const App = () => {
   );
 
   const hasSchedule = Object.keys(data.schedule || {}).length > 0;
-  const showAdvancedActions = hasVerifiedOnce;
   const flashButtonLabel = generating ? 'Gerando Grade Flash...' : 'Gerar Grade Flash';
   const legacyButtonLabel = generating ? 'Gerando Grade...' : 'Gerar Grade';
   const verifyButtonLabel = generating ? 'Verificando...' : 'Verificar';
@@ -955,82 +976,43 @@ const App = () => {
               </span>
             </h1>
           </div>
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             {/* Status da API e Configuração */}
 
+            <button
+              type="button"
+              onClick={() => setIsSheetImportOpen(true)}
+              className="flex items-center gap-1.5 bg-white text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition-colors text-sm font-medium shadow-sm"
+              title="Importar Planilha do Google Drive / Excel"
+            >
+              <FileSpreadsheet size={16} className="text-indigo-600" />
+              <span className="hidden md:inline">Importar Planilha</span>
+            </button>
             <input type="file" ref={fileInputRef} onChange={handleImportState} style={{ display: 'none' }} accept=".json" />
-            <button onClick={() => fileInputRef.current.click()} className="flex items-center gap-2 bg-blue-900 text-white px-3 py-1.5 rounded hover:bg-blue-800 transition-colors text-sm font-medium" title="Importar Backup"><Upload size={16} /> <span className="hidden sm:inline">Restaurar</span></button>
-            <button onClick={handleExportState} className="flex items-center gap-2 bg-blue-900 text-white px-3 py-1.5 rounded hover:bg-blue-800 transition-colors text-sm font-medium" title="Salvar Backup"><Download size={16} /> <span className="hidden sm:inline">Backup</span></button>
+            <button onClick={() => fileInputRef.current.click()} className="flex items-center gap-2 bg-blue-900 text-white px-3 py-1.5 rounded-lg hover:bg-blue-800 transition-colors text-sm font-medium" title="Importar Backup"><Upload size={16} /> <span className="hidden sm:inline">Restaurar</span></button>
+            <button onClick={handleExportState} className="flex items-center gap-2 bg-blue-900 text-white px-3 py-1.5 rounded-lg hover:bg-blue-800 transition-colors text-sm font-medium" title="Salvar Backup"><Download size={16} /> <span className="hidden sm:inline">Backup</span></button>
           </div>
         </header>
         <div className="flex-1 p-2 lg:p-4 overflow-y-auto">
           {view === 'about' && <AboutSection />}
           {view === 'data' && subView === 'timeSettings' && <TimeSettingsSection data={data} setData={setData} />}
-          {view === 'data' && subView !== 'timeSettings' && <DataInputSection data={data} setData={setData} subView={subView} setSubView={setSubView} calendarSettings={calendarSettings} />}
+          {view === 'data' && subView !== 'timeSettings' && <DataInputSection data={data} setData={setData} subView={subView} setSubView={setSubView} calendarSettings={calendarSettings} onOpenSheetImport={() => setIsSheetImportOpen(true)} />}
           {view === 'activities' && <ActivitiesSection data={data} setData={setData} />}
           {view === 'manualEdit' && <ManualEditSection data={data} setData={setData} />}
           {view === 'generate' && (
             <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center gap-3 mb-6 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                <h2 className="text-lg font-bold text-slate-800 mr-auto">Gerar Grade</h2>
-                
-                {!showAdvancedActions ? (
-                  <button
-                    onClick={verifySchedule}
-                    disabled={generating || repairing}
-                    className={actionButtonClass}
-                    aria-busy={generating}
-                    title="Verifica se a grade atual está consistente antes de liberar a geração"
-                  >
-                    {verifyButtonLabel}
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      onClick={generateSchedule}
-                      disabled={generating || repairing}
-                      className={actionButtonClass}
-                      aria-busy={generating}
-                      title="Gera a grade pelo motor local rápido"
-                    >
-                      {legacyButtonLabel}
-                    </button>
-
-                    <button
-                      onClick={generateScheduleCsp}
-                      disabled={generating || repairing}
-                      className={actionButtonClass}
-                      aria-busy={generating}
-                      title="Gera a grade usando o motor CSP com OR-Tools"
-                    >
-                      {flashButtonLabel}
-                    </button>
-
-                    {hasVerifiedOnce && hasSchedule && (
-                      <button
-                        onClick={handleSmartRepair}
-                        disabled={generating || repairing || !data.schedule || Object.keys(data.schedule || {}).length === 0}
-                        className={actionButtonClass}
-                        aria-busy={repairing}
-                        title="Analisa a grade atual e corrige pendências"
-                      >
-                        {repairButtonLabel}
-                      </button>
-                    )}
-
-                    {cspFailed && (
-                      <button
-                        onClick={() => setView('manualEdit')}
-                        disabled={generating || repairing}
-                        className={actionButtonClass}
-                        title="Abre a edição manual quando o motor CSP não encontra solução"
-                      >
-                        Edição Manual
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
+              <GenerateActionBar
+                hasSchedule={hasSchedule}
+                allocatedCount={Object.keys(data.schedule || {}).length}
+                generating={generating}
+                repairing={repairing}
+                cspFailed={cspFailed}
+                onVerify={verifySchedule}
+                onGenerateLocal={generateSchedule}
+                onGenerateCsp={generateScheduleCsp}
+                onSmartRepair={handleSmartRepair}
+                onOpenManualEdit={() => setView('manualEdit')}
+              />
               {generationLog.length > 0 && (
                 <div className="flex flex-col">
                   <div className="flex justify-end items-center mb-2">
@@ -1112,22 +1094,85 @@ const App = () => {
                   displayPeriods={displayPeriods}
                   filteredClassIds={filteredClassIds}
                   calendarSettings={calendarSettings}
+                  filterShift={selectedShift}
+                  studyTeacherIds={studyTeacherFilter}
                 />
               </div>
 
-              <div className="flex flex-wrap gap-6 mb-4">
+              {(() => {
+                const dropdownOptions = (
+                  viewMode === 'class'
+                    ? data.classes.filter(c => selectedShift === 'Todos' ? true : c.shift === selectedShift)
+                    : (viewMode === 'teacher' || viewMode === 'study')
+                      ? data.teachers.filter(t => isTeacherCompatibleWithShiftFilter(t, selectedShift))
+                      : viewMode === 'day'
+                        ? DAYS.map(d => ({ id: d, name: d }))
+                        : data.subjects
+                ).slice().sort((a, b) => {
+                  if (viewMode === 'day') return DAYS.indexOf(a.name) - DAYS.indexOf(b.name);
+                  return a.name.localeCompare(b.name);
+                });
+
+                const allLabel =
+                  viewMode === 'class'
+                    ? 'Todas as Turmas'
+                    : (viewMode === 'teacher' || viewMode === 'study')
+                      ? 'Todos os Professores'
+                      : viewMode === 'day'
+                        ? 'Todos os Dias'
+                        : 'Todas as Matérias';
+
+                const isStudyMode = viewMode === 'study';
+                const activeIds = isStudyMode ? studyTeacherFilter : selectedEntities;
+                const isAllSelected = isStudyMode
+                  ? studyTeacherFilter === null || (dropdownOptions.length > 0 && dropdownOptions.every(o => studyTeacherFilter.includes(o.id)))
+                  : (dropdownOptions.length > 0 && dropdownOptions.every(o => selectedEntities.includes(o.id)));
+
+                const dropdownDisplayText = isAllSelected
+                  ? allLabel
+                  : !activeIds || activeIds.length === 0
+                    ? (isStudyMode ? 'Nenhum Professor' : 'Selecione...')
+                    : activeIds.length === 1
+                      ? (dropdownOptions.find(o => o.id === activeIds[0])?.name ||
+                          (viewMode === 'class' ? data.classes.find(c => c.id === activeIds[0])?.name :
+                            (viewMode === 'teacher' || viewMode === 'study') ? data.teachers.find(t => t.id === activeIds[0])?.name :
+                              viewMode === 'day' ? activeIds[0] :
+                                data.subjects.find(s => s.id === activeIds[0])?.name) || '1 selecionado')
+                      : `${activeIds.length} selecionados`;
+
+                return (
+              <div className="flex flex-wrap gap-6 mb-4 items-end">
                 <div className="flex flex-col">
                   <label className="text-xs font-semibold text-slate-600 mb-1">Visualizar Grade</label>
-                  <select value={viewMode} onChange={e => { setViewMode(e.target.value); setSelectedEntities([]); }} className="border p-2 rounded text-sm bg-white shadow-sm">
+                  <select
+                    value={viewMode}
+                    onChange={e => {
+                      const nextMode = e.target.value;
+                      setViewMode(nextMode);
+                      setSelectedEntities([]);
+                      setStudyTeacherFilter(null);
+                    }}
+                    className="border p-2 rounded text-sm bg-white shadow-sm"
+                  >
                     <option value="class">Turmas</option>
                     <option value="teacher">Professores</option>
                     <option value="subject">Matérias</option>
                     <option value="day">Dias da Semana</option>
+                    <option value="study">Horário de Estudo</option>
                   </select>
                 </div>
                 <div className="flex flex-col">
                   <label className="text-xs font-semibold text-slate-600 mb-1">Turno</label>
-                  <select value={selectedShift} onChange={e => { setSelectedShift(e.target.value); }} className="border p-2 rounded text-sm bg-white shadow-sm min-w-[180px]">
+                  <select
+                    value={selectedShift}
+                    onChange={e => {
+                      setSelectedShift(e.target.value);
+                      if (viewMode === 'study') {
+                        setStudyTeacherFilter(null);
+                      }
+                    }}
+                    className="border p-2 rounded text-sm bg-white shadow-sm min-w-[180px]"
+                  >
                     <option value="Todos">Todos</option>
                     <option value="Manhã">Manhã</option>
                     <option value="Tarde">Tarde</option>
@@ -1137,21 +1182,23 @@ const App = () => {
                   </select>
                 </div>
                 <div className="flex flex-col relative" ref={dropdownRef}>
-                  <label className="text-xs font-semibold text-slate-600 mb-1">{viewMode === 'class' ? 'Selecione Turmas' : viewMode === 'teacher' ? 'Selecione Professores' : viewMode === 'day' ? 'Selecione Dias' : 'Selecione Matérias'}</label>
+                  <label className="text-xs font-semibold text-slate-600 mb-1">
+                    {viewMode === 'class'
+                      ? 'Selecione Turmas'
+                      : viewMode === 'teacher'
+                        ? 'Selecione Professores'
+                        : viewMode === 'study'
+                          ? 'Filtrar Professores'
+                          : viewMode === 'day'
+                            ? 'Selecione Dias'
+                            : 'Selecione Matérias'}
+                  </label>
 
                   <button
                     onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                     className="border p-2 rounded text-sm bg-white shadow-sm min-w-[220px] text-left flex justify-between items-center"
                   >
-                    <span className="truncate">
-                      {selectedEntities.length === 0 ? 'Selecione...' :
-                        selectedEntities.length === 1 ? (
-                          viewMode === 'class' ? data.classes.find(c => c.id === selectedEntities[0])?.name :
-                            viewMode === 'teacher' ? data.teachers.find(t => t.id === selectedEntities[0])?.name :
-                              viewMode === 'day' ? selectedEntities[0] :
-                                data.subjects.find(s => s.id === selectedEntities[0])?.name
-                        ) : `${selectedEntities.length} selecionados`}
-                    </span>
+                    <span className="truncate">{dropdownDisplayText}</span>
                     <ChevronDown size={14} className="text-slate-400" />
                   </button>
 
@@ -1162,19 +1209,24 @@ const App = () => {
                         <div className="flex gap-2">
                           <button
                             onClick={() => {
-                              const items = (viewMode === 'class' ? data.classes.filter(c => selectedShift === 'Todos' ? true : c.shift === selectedShift) :
-                                viewMode === 'teacher' ? data.teachers.filter(t => selectedShift === 'Todos' ? true : (t.shifts || []).includes(selectedShift)) :
-                                  viewMode === 'day' ? DAYS.map(d => ({ id: d, name: d })) :
-                                    data.subjects
-                              );
-                              setSelectedEntities(items.map(i => i.id));
+                              if (isStudyMode) {
+                                setStudyTeacherFilter(null);
+                              } else {
+                                setSelectedEntities(dropdownOptions.map(i => i.id));
+                              }
                             }}
                             className="text-xs text-indigo-600 hover:underline"
                           >
                             Todos
                           </button>
                           <button
-                            onClick={() => setSelectedEntities([])}
+                            onClick={() => {
+                              if (isStudyMode) {
+                                setStudyTeacherFilter([]);
+                              } else {
+                                setSelectedEntities([]);
+                              }
+                            }}
                             className="text-xs text-indigo-600 hover:underline"
                           >
                             Limpar
@@ -1182,30 +1234,41 @@ const App = () => {
                         </div>
                       </div>
                       <div className="space-y-1">
-                        {(viewMode === 'class' ? data.classes.filter(c => selectedShift === 'Todos' ? true : c.shift === selectedShift) :
-                          viewMode === 'teacher' ? data.teachers.filter(t => selectedShift === 'Todos' ? true : (t.shifts || []).includes(selectedShift)) :
-                            viewMode === 'day' ? DAYS.map(d => ({ id: d, name: d })) :
-                              data.subjects
-                        ).sort((a, b) => {
-                          if (viewMode === 'day') return DAYS.indexOf(a.name) - DAYS.indexOf(b.name); // Sort days correctly
-                          return a.name.localeCompare(b.name)
-                        }).map(item => (
-                          <label key={item.id} className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-50 rounded cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selectedEntities.includes(item.id)}
-                              onChange={() => {
-                                setSelectedEntities(prev =>
-                                  prev.includes(item.id)
-                                    ? prev.filter(id => id !== item.id)
-                                    : [...prev, item.id]
-                                );
-                              }}
-                              className="rounded text-indigo-600 focus:ring-indigo-500"
-                            />
-                            <span className="text-sm text-slate-700">{item.name}</span>
-                          </label>
-                        ))}
+                        {dropdownOptions.map(item => {
+                          const isChecked = isStudyMode
+                            ? (studyTeacherFilter === null || studyTeacherFilter.includes(item.id))
+                            : selectedEntities.includes(item.id);
+                          return (
+                            <label key={item.id} className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-50 rounded cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  if (isStudyMode) {
+                                    setStudyTeacherFilter(prev => {
+                                      if (prev === null) {
+                                        return dropdownOptions.filter(o => o.id !== item.id).map(o => o.id);
+                                      }
+                                      if (prev.includes(item.id)) {
+                                        return prev.filter(id => id !== item.id);
+                                      }
+                                      const next = [...prev, item.id];
+                                      return next.length === dropdownOptions.length ? null : next;
+                                    });
+                                  } else {
+                                    setSelectedEntities(prev =>
+                                      prev.includes(item.id)
+                                        ? prev.filter(id => id !== item.id)
+                                        : [...prev, item.id]
+                                    );
+                                  }
+                                }}
+                                className="rounded text-indigo-600 focus:ring-indigo-500"
+                              />
+                              <span className="text-sm text-slate-700">{item.name}</span>
+                            </label>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -1283,9 +1346,26 @@ const App = () => {
                 {/* Botão Global de Impressão */}
                 {/* Botões de Exportação movidos para o Header */}
               </div>
+                );
+              })()}
 
               {/* Renderização das Grades Selecionadas */}
-              {selectedEntities.length > 0 ? (
+              {viewMode === 'study' ? (
+                <div className="flex flex-col gap-8 print:gap-8 printable-content">
+                  <div className="printable-block break-inside-avoid">
+                    <TimetableSection
+                      data={data}
+                      viewMode="study"
+                      selectedEntity="study"
+                      calendarSettings={calendarSettings}
+                      setCalendarSettings={setCalendarSettings}
+                      filterShift={selectedShift}
+                      studyTeacherIds={studyTeacherFilter}
+                      showAgendaControls={false}
+                    />
+                  </div>
+                </div>
+              ) : selectedEntities.length > 0 ? (
                 <div className="flex flex-col gap-8 print:gap-8 printable-content">
                   {selectedEntities.map(entityId => (
                     <div key={entityId} className="printable-block break-inside-avoid">
@@ -1319,6 +1399,19 @@ const App = () => {
           )}
         </div>
       </main>
+
+      <GoogleSheetImportModal
+        isOpen={isSheetImportOpen}
+        hasExistingData={
+          (data.timeSlots?.length || 0) > 0 ||
+          (data.classes?.length || 0) > 0 ||
+          (data.teachers?.length || 0) > 0 ||
+          (data.activities?.length || 0) > 0
+        }
+        onBackupBeforeReplace={handleExportState}
+        onConfirmImport={handleConfirmSheetImport}
+        onClose={() => setIsSheetImportOpen(false)}
+      />
     </div>
   );
 };
