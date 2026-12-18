@@ -43,6 +43,13 @@ import {
   analyzeExistingSchedule,
   generateFinalLog
 } from './scheduleAnalyzer';
+import {
+  SCOPE_ALL,
+  buildScopedData,
+  mergeScopedSchedule,
+  findCrossPeriodConflicts,
+  parseScheduleKey,
+} from './periodScopeService';
 
 /**
  * Gera a grade delegando todo o processamento a um Web Worker.
@@ -51,9 +58,21 @@ import {
  *
  * @returns {Worker} instância do worker em execução
  */
-export function generateScheduleAsync(data, setData, setGenerationLog, setGenerating) {
+export function generateScheduleAsync(data, setData, setGenerationLog, setGenerating, options = {}) {
+  const { scopeShift = SCOPE_ALL, preservedCount = 0 } = options || {};
+  const isScoped = Boolean(scopeShift && scopeShift !== SCOPE_ALL);
+
   setGenerating(true);
-  setGenerationLog([]);
+  setGenerationLog(
+    isScoped
+      ? [
+          `🎯 Iniciando geração local para o período: ${scopeShift}`,
+          preservedCount > 0
+            ? `🔒 ${preservedCount} aula(s) de outros períodos serão preservadas (conflitos de professores respeitados).`
+            : 'ℹ️ Nenhum outro período alocado ainda.',
+        ]
+      : []
+  );
 
   const worker = new Worker(
     new URL('../workers/scheduleWorker.js', import.meta.url),
@@ -68,7 +87,19 @@ export function generateScheduleAsync(data, setData, setGenerationLog, setGenera
       setGenerationLog(prev => [...prev, payload]);
 
     } else if (type === 'SUCCESS') {
-      setData(prev => ({ ...prev, schedule: payload.schedule || {} }));
+      const generatedSchedule = payload.schedule || {};
+      setData(prev => ({
+        ...prev,
+        schedule: isScoped
+          ? mergeScopedSchedule(prev.schedule, generatedSchedule, scopeShift, prev.classes, prev.timeSlots)
+          : generatedSchedule,
+      }));
+      if (isScoped) {
+        setGenerationLog(prev => [
+          ...prev,
+          `🔒 Período ${scopeShift} atualizado com ${Object.keys(generatedSchedule).length} aula(s); demais períodos preservados.`,
+        ]);
+      }
       setGenerating(false);
       worker.terminate();
 
@@ -95,18 +126,56 @@ export function generateScheduleAsync(data, setData, setGenerationLog, setGenera
 }
 /**
  * Ajusta pendências pontuais usando Smart Repair
+ * Suporta ajuste global (`scopeShift = 'Todos'`) ou por período independente (preservando os demais).
  */
-export async function smartRepairAsync(data, setData, setGenerationLog, setRepairing) {
+export async function smartRepairAsync(data, setData, setGenerationLog, setRepairing, options = {}) {
+  const { scopeShift = SCOPE_ALL } = options || {};
+  const {
+    isScoped,
+    scopedData,
+    preservedSchedule,
+    externalBlockedSlotsCount,
+  } = buildScopedData(data, scopeShift, { includeTargetSchedule: true });
+
+  const preservedCount = Object.keys(preservedSchedule || {}).length;
+  const startBanner = isScoped
+    ? `🔧 Iniciando Smart Repair — Período: ${scopeShift} (demais períodos preservados)...`
+    : '🔧 Iniciando Smart Repair (trocas pontuais)...';
+
   setRepairing(true);
-  setGenerationLog(['🔧 Iniciando Smart Repair (trocas pontuais)...']);
+  setGenerationLog([startBanner]);
 
   await new Promise(resolve => setTimeout(resolve, 50));
 
-  const log = ['🔧 Iniciando Smart Repair (trocas pontuais)...'];
+  const log = [startBanner];
+  if (isScoped && preservedCount > 0) {
+    log.push(
+      `🔒 ${preservedCount} aula(s) de outros períodos mantidas intactas${
+        externalBlockedSlotsCount > 0
+          ? ` (${externalBlockedSlotsCount} horário(s) de professor(es) respeitados)`
+          : ''
+      }.`
+    );
+  }
+
+  const commitSchedule = (nextTargetSchedule) => {
+    setData((prev) => ({
+      ...prev,
+      schedule: isScoped
+        ? mergeScopedSchedule(prev.schedule, nextTargetSchedule, scopeShift, prev.classes, prev.timeSlots)
+        : { ...nextTargetSchedule },
+    }));
+  };
 
   try {
-    if (!data.schedule || Object.keys(data.schedule).length === 0) {
-      log.push('⚠️ Nenhuma grade carregada para ajustar. Gere uma grade antes de usar "Ajustar".');
+    const workingSchedule = { ...(scopedData.schedule || {}) };
+
+    if (Object.keys(workingSchedule).length === 0) {
+      log.push(
+        isScoped
+          ? `⚠️ Nenhuma aula encontrada no período ${scopeShift} para ajustar. Gere a grade deste período antes de usar "Análise e Ajuste".`
+          : '⚠️ Nenhuma grade carregada para ajustar. Gere uma grade antes de usar "Ajustar".'
+      );
       setGenerationLog(log);
       setRepairing(false);
       return;
@@ -117,7 +186,7 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
     const invalidDetails = []; // Para log detalhado
     let processedCount = 0;
 
-    for (const [key, entry] of Object.entries(data.schedule)) {
+    for (const [key, entry] of Object.entries(workingSchedule)) {
       // Yield a cada 50 aulas processadas
       if (processedCount % 50 === 0 && processedCount > 0) {
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -126,15 +195,13 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
       if (!entry.classId || !entry.subjectId) continue;
 
-      const parts = key.split('-');
-      if (parts.length < 3) continue;
-      const [classId, dayStr, slotStr] = parts;
-      const slotIdx = parseInt(slotStr, 10);
+      const { classId, dayStr, dayIdx, slotIdx } = parseScheduleKey(key, entry);
+      if (!classId || Number.isNaN(slotIdx)) continue;
 
-      const classData = data.classes?.find(c => c.id === classId);
-      const slot = data.timeSlots[slotIdx];
-      const subject = data.subjects?.find(s => s.id === entry.subjectId);
-      const teacher = data.teachers?.find(t => t.id === entry.teacherId);
+      const classData = scopedData.classes?.find(c => c.id === classId);
+      const slot = scopedData.timeSlots[slotIdx];
+      const subject = scopedData.subjects?.find(s => s.id === entry.subjectId);
+      const teacher = scopedData.teachers?.find(t => t.id === entry.teacherId);
 
       if (!classData || !slot) continue;
 
@@ -143,7 +210,6 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
       // Verificar se slot está permitido
       if (classData.activeSlotsByDay && Object.keys(classData.activeSlotsByDay).length > 0) {
-        const dayIdx = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'].indexOf(dayStr);
         const activeForDay = dayIdx >= 0 ? classData.activeSlotsByDay[dayIdx] : null;
         if (!activeForDay || !activeForDay.includes(slotId)) {
           allowed = false;
@@ -200,19 +266,34 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
         });
       });
 
-      // Remover do schedule
+      // Remover do schedule em escopo
       for (const key of invalidAulas) {
-        delete data.schedule[key];
+        delete workingSchedule[key];
       }
-      setData(prev => ({ ...prev, schedule: { ...data.schedule } }));
+      commitSchedule(workingSchedule);
       log.push(`✅ ${invalidAulas.length} aula(s) removida(s) com sucesso!`);
+    }
+
+    // === CONFLITOS ENTRE PERÍODOS (modo independente) ===
+    if (isScoped && preservedCount > 0) {
+      const crossConflicts = findCrossPeriodConflicts(workingSchedule, preservedSchedule, data);
+      if (crossConflicts.length > 0) {
+        for (const conflict of crossConflicts) {
+          delete workingSchedule[conflict.targetKey];
+          log.push(`🔥 CONFLITO COM OUTRO PERÍODO: Prof. ${conflict.teacherName} em ${conflict.dayLabel}`);
+          log.push(`   • Mantido (outro período): ${conflict.preservedClassName} (${conflict.preservedSubjectName} | ${conflict.preservedTimeLabel})`);
+          log.push(`   • Removido de ${scopeShift} para realocação: ${conflict.targetClassName} (${conflict.targetSubjectName} | ${conflict.targetTimeLabel})`);
+        }
+        commitSchedule(workingSchedule);
+        log.push(`✅ ${crossConflicts.length} conflito(s) com outros períodos separado(s) para realocação.`);
+      }
     }
 
     // === SEGUNDA CAMADA: RESOLVER CONFLITO POR NOME DE PROFESSOR (COM CHECAGEM DE HORÁRIO REAL) ===
     // Agora verifica sobreposição de horários (start/end) e não apenas slotIdx igual
     const allocationsByTeacher = {}; // Key: "TeacherName" -> [ {key, entry, className, startStr, endStr, dayIdx} ]
     const nameConflictsToRemove = [];
-    const teacherMap = new Map((data.teachers || []).map(t => [t.id, t]));
+    const teacherMap = new Map((scopedData.teachers || []).map(t => [t.id, t]));
 
     // Helper para converter "HH:MM" em minutos
     const getMinutes = (t) => {
@@ -223,7 +304,7 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
     // 1. Agrupar todas as aulas por Professor (usando Nome para garantir unicidade visual)
     let groupProcessedCount = 0;
-    for (const [key, entry] of Object.entries(data.schedule)) {
+    for (const [key, entry] of Object.entries(workingSchedule)) {
       // Yield a cada 50 aulas processadas
       if (groupProcessedCount % 50 === 0 && groupProcessedCount > 0) {
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -237,30 +318,17 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
       const teacherName = teacher.name.trim();
 
-      // Parse day/slot
-      let dayIdx = entry.dayIdx;
-      let slotIdx = entry.slotIdx;
-
-      if (dayIdx === undefined || slotIdx === undefined) {
-        const parts = key.split('-');
-        if (parts.length >= 3) {
-          const dayStr = parts[1];
-          const sStr = parts[2];
-          dayIdx = DAYS.indexOf(dayStr);
-          slotIdx = parseInt(sStr, 10);
-        }
-      }
-
+      const { dayIdx, slotIdx } = parseScheduleKey(key, entry);
       if (dayIdx === undefined || dayIdx === -1 || slotIdx === undefined || isNaN(slotIdx)) continue;
 
-      const slot = data.timeSlots[slotIdx];
+      const slot = scopedData.timeSlots[slotIdx];
       if (!slot) continue;
 
       if (!allocationsByTeacher[teacherName]) {
         allocationsByTeacher[teacherName] = [];
       }
 
-      const className = data.classes.find(c => c.id === entry.classId)?.name || entry.classId;
+      const className = scopedData.classes.find(c => c.id === entry.classId)?.name || entry.classId;
 
       allocationsByTeacher[teacherName].push({
         key,
@@ -301,8 +369,8 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
             nameConflictsToRemove.push(B.key);
 
-            const subjNameA = data.subjects.find(s => s.id === A.subjectId)?.name || 'Matéria';
-            const subjNameB = data.subjects.find(s => s.id === B.subjectId)?.name || 'Matéria';
+            const subjNameA = scopedData.subjects.find(s => s.id === A.subjectId)?.name || 'Matéria';
+            const subjNameB = scopedData.subjects.find(s => s.id === B.subjectId)?.name || 'Matéria';
             const dayLabel = DAYS[A.dayIdx];
 
             log.push(`🔥 CONFLITO DE HORÁRIO DETECTADO: Prof. ${tName} em ${dayLabel}`);
@@ -316,16 +384,17 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
     if (nameConflictsToRemove.length > 0) {
       for (const key of nameConflictsToRemove) {
-        delete data.schedule[key];
+        delete workingSchedule[key];
       }
-      setData(prev => ({ ...prev, schedule: { ...data.schedule } }));
+      commitSchedule(workingSchedule);
       log.push(`✅ ${nameConflictsToRemove.length} conflito(s) reais de horário corrigidos.`);
     }
 
-    const manager = new ScheduleManager(data, LIMITS);
-    manager.importExistingSchedule(data.schedule);
+    scopedData.schedule = workingSchedule;
+    const manager = new ScheduleManager(scopedData, LIMITS);
+    manager.importExistingSchedule(workingSchedule);
 
-    const timeSlots = data.timeSlots || [];
+    const timeSlots = scopedData.timeSlots || [];
     const slotById = new Map(timeSlots.map((slot, idx) => [String(slot.id ?? idx), slot]));
     const isLessonSlot = (slotId) => {
       const slot = slotById.get(String(slotId)) || timeSlots[Number(slotId)];
@@ -336,32 +405,11 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
     const countValidAllocations = (scheduleObj) => {
       let count = 0;
       for (const [key, entry] of Object.entries(scheduleObj || {})) {
-        let dayIdx = entry.dayIdx;
-        let slotIdx = entry.slotIdx;
+        const { dayIdx, slotIdx } = parseScheduleKey(key, entry);
 
-        const parts = String(key).split('-');
-        if (parts.length >= 3) {
-          const sStr = parts[parts.length - 1];
-          const dStr = parts[parts.length - 2];
-          const maybeSlot = parseInt(sStr, 10);
-          const maybeDay = DAYS.indexOf(dStr);
-          if (!isNaN(maybeSlot) && maybeDay >= 0) {
-            slotIdx = maybeSlot;
-            dayIdx = maybeDay;
-          }
-        }
+        if (dayIdx === undefined || dayIdx < 0 || slotIdx === undefined || Number.isNaN(slotIdx)) continue;
 
-        if ((dayIdx === undefined || slotIdx === undefined) && entry.timeKey) {
-          const tParts = entry.timeKey.split('-');
-          const dIdx = DAYS.indexOf(tParts[0]);
-          if (dIdx >= 0) dayIdx = dIdx;
-          const sIdx = parseInt(tParts[1], 10);
-          if (!isNaN(sIdx)) slotIdx = sIdx;
-        }
-
-        if (dayIdx === undefined || dayIdx < 0 || slotIdx === undefined) continue;
-
-        const cls = data.classes?.find(c => c.id === entry.classId);
+        const cls = scopedData.classes?.find(c => c.id === entry.classId);
         const slotId = timeSlots[slotIdx]?.id ?? String(slotIdx);
         if (!cls) continue;
         if (!isLessonSlot(slotId)) continue;
@@ -373,7 +421,7 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
     };
 
     let totalCapacity = 0;
-    for (const classData of (data.classes || [])) {
+    for (const classData of (scopedData.classes || [])) {
       const hasActiveSlotsByDay = classData.activeSlotsByDay && Object.keys(classData.activeSlotsByDay).length > 0;
       const hasActiveSlots = classData.activeSlots && Array.isArray(classData.activeSlots) && classData.activeSlots.length > 0;
 
@@ -390,17 +438,17 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
       }
     }
 
-    let totalAllocated = countValidAllocations(data.schedule);
+    let totalAllocated = countValidAllocations(workingSchedule);
 
     let totalAssigned = 0;
-    for (const act of data.activities || []) {
+    for (const act of scopedData.activities || []) {
       totalAssigned += Number(act.quantity) || 0;
     }
 
     const freeSlots = Math.max(0, totalCapacity - totalAllocated);
     const pendingEstimated = Math.max(0, totalAssigned - totalAllocated);
 
-    log.push(`📦 Slots ativos (aula): ${totalCapacity}`);
+    log.push(`📦 Slots ativos (aula)${isScoped ? ` — ${scopeShift}` : ''}: ${totalCapacity}`);
     log.push(`📌 Aulas atribuídas: ${totalAssigned}`);
     log.push(`✅ Aulas alocadas: ${totalAllocated}`);
     log.push(`🪑 Slots livres: ${freeSlots}`);
@@ -411,10 +459,14 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
       log.push(`⚠️ Pendências (${pendingEstimated}) maiores que slots livres (${freeSlots}). Ajuste necessário nas turmas/atividades.`);
     }
 
-    const pendingList = buildPendingActivitiesForRepair(data, manager);
+    const pendingList = buildPendingActivitiesForRepair(scopedData, manager);
     if (pendingList.length === 0) {
-      log.push('✅ Nenhuma pendência encontrada para ajuste.');
-      setData(prev => ({ ...prev, schedule: manager.schedule }));
+      log.push(
+        isScoped
+          ? `✅ Nenhuma pendência encontrada no período ${scopeShift}.`
+          : '✅ Nenhuma pendência encontrada para ajuste.'
+      );
+      commitSchedule(manager.schedule);
       setGenerationLog(log);
       setRepairing(false);
       return;
@@ -425,15 +477,15 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
     log.push('💡 Para reorganizar aulas síncronas, use "Gerar Novamente"');
 
-    const syncValidator = new SynchronousClassValidator(data);
+    const syncValidator = new SynchronousClassValidator(scopedData);
 
     log.push('🔍 Verificando posições de aulas síncronas...');
-    const synchronizedCorrupted = validateAndFixSynchronizedClasses(manager, data, log);
+    const synchronizedCorrupted = validateAndFixSynchronizedClasses(manager, scopedData, log);
     if (synchronizedCorrupted > 0) {
       log.push(`   ✅ ${synchronizedCorrupted} aula(s) síncrona(s) corrigida(s).`);
     }
 
-    const overInfo = computeOverAllocations(data, manager.bookedEntries);
+    const overInfo = computeOverAllocations(scopedData, manager.bookedEntries);
     if (overInfo.totalExcess > 0) {
       log.push(`⚠️ Excessos detectados: ${overInfo.totalExcess} aula(s) acima do planejado.`);
     }
@@ -454,7 +506,7 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
         }
 
         let remaining = Number(pending.quantity) || 0;
-        const label = describeActivity(pending, data);
+        const label = describeActivity(pending, scopedData);
         log.push(`➡️ Ajustando ${label} (${remaining} pendente(s))`);
 
         let attempts = 0;
@@ -463,12 +515,12 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
           let fixed = 0;
 
           if (fixed === 0 && pending.doubleLesson && remaining >= 2) {
-            fixed = tryRepairDouble(pending, manager, data, log, syncValidator);
+            fixed = tryRepairDouble(pending, manager, scopedData, log, syncValidator);
           }
 
           if (fixed === 0 && pending.doubleLesson && remaining >= 2) {
-            const first = tryRepairSingle(pending, manager, data, log, true, syncValidator);
-            const second = first ? tryRepairSingle(pending, manager, data, log, true, syncValidator) : 0;
+            const first = tryRepairSingle(pending, manager, scopedData, log, true, syncValidator);
+            const second = first ? tryRepairSingle(pending, manager, scopedData, log, true, syncValidator) : 0;
             fixed = (first || 0) + (second || 0);
             if (fixed > 0) {
               log.push(`🔨 Aula dupla quebrada em ${fixed} aula(s) simples para ${label}.`);
@@ -476,9 +528,9 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
           }
 
           if (fixed === 0) {
-            fixed = tryRepairSingleDeep(pending, manager, data, log, syncValidator, 3); // Deep swap depth 3
+            fixed = tryRepairSingleDeep(pending, manager, scopedData, log, syncValidator, 3); // Deep swap depth 3
             if (fixed === 0) {
-              fixed = tryRepairSingle(pending, manager, data, log, false, syncValidator);
+              fixed = tryRepairSingle(pending, manager, scopedData, log, false, syncValidator);
             }
           }
 
@@ -508,9 +560,9 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
     if (recovered === 0 && overInfo.totalExcess > 0) {
       log.push(`🧹 Tentando liberar espaço removendo ${overInfo.totalExcess} excesso(s) não-síncrono(s)...`);
-      const removedCount = aggressiveExcessRemoval(manager, data, overInfo, syncValidator, log);
+      const removedCount = aggressiveExcessRemoval(manager, scopedData, overInfo, syncValidator, log);
       if (removedCount > 0) {
-        const refreshedPending = buildPendingActivitiesForRepair(data, manager);
+        const refreshedPending = buildPendingActivitiesForRepair(scopedData, manager);
         if (refreshedPending.length > 0) {
           let recoveredInSecondPass = 0;
           for (const size of batchSizes) {
@@ -522,17 +574,21 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
       }
     }
 
-    const remainingPending = buildPendingActivitiesForRepair(data, manager);
+    const remainingPending = buildPendingActivitiesForRepair(scopedData, manager);
     const remainingAfter = remainingPending.reduce((sum, act) => sum + (Number(act.quantity) || 0), 0);
 
     // RECALCULAR totalAllocated final (para refletir mudanças do Smart Repair)
     const totalAllocatedFinal = countValidAllocations(manager.schedule);
 
     log.push('');
-    log.push(`✅ Smart Repair finalizado: ${recovered} aula(s) realocada(s).`);
+    log.push(`✅ Smart Repair finalizado${isScoped ? ` (${scopeShift})` : ''}: ${recovered} aula(s) realocada(s).`);
 
     if (remainingAfter <= 0) {
-      log.push('✅ Parabéns pelo trabalho sua grade foi construida com sucesso.');
+      log.push(
+        isScoped
+          ? `✅ Grade do período ${scopeShift} ajustada com sucesso! Demais períodos preservados.`
+          : '✅ Parabéns pelo trabalho sua grade foi construida com sucesso.'
+      );
     } else {
       log.push(`⏳ Pendências remanescentes: ${remainingAfter}`);
       const currentFreeSlots = Math.max(0, totalCapacity - totalAllocatedFinal);
@@ -555,9 +611,9 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
       };
 
       for (const pending of remainingPending) {
-        const classData = data.classes?.find(c => c.id === pending.classId);
-        const subject = data.subjects?.find(s => s.id === pending.subjectId);
-        const teacher = data.teachers?.find(t => t.id === pending.teacherId);
+        const classData = scopedData.classes?.find(c => c.id === pending.classId);
+        const subject = scopedData.subjects?.find(s => s.id === pending.subjectId);
+        const teacher = scopedData.teachers?.find(t => t.id === pending.teacherId);
         
         if (!classData || !subject) continue;
 
@@ -566,18 +622,12 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
         if (classData.activeSlotsByDay && Object.keys(classData.activeSlotsByDay).length > 0) {
           for (const slotIds of Object.values(classData.activeSlotsByDay)) {
             if (Array.isArray(slotIds)) {
-              const lessonSlots = slotIds.filter(slotId => {
-                const slot = data.timeSlots?.[slotId];
-                return slot?.type === 'aula';
-              });
+              const lessonSlots = slotIds.filter(slotId => isLessonSlot(slotId));
               activeSlotsCount += lessonSlots.length;
             }
           }
         } else if (classData.activeSlots && Array.isArray(classData.activeSlots)) {
-          const lessonSlots = classData.activeSlots.filter(slotId => {
-            const slot = data.timeSlots?.[slotId];
-            return slot?.type === 'aula';
-          });
+          const lessonSlots = classData.activeSlots.filter(slotId => isLessonSlot(slotId));
           activeSlotsCount += lessonSlots.length * DAYS.length;
         }
 
@@ -642,7 +692,7 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
 
     // === RESUMO FINAL DA OPERAÇÃO ===
     log.push('');
-    log.push('📊 RESUMO FINAL DA OPERAÇÃO:');
+    log.push(`📊 RESUMO FINAL DA OPERAÇÃO${isScoped ? ` (${scopeShift})` : ''}:`);
     log.push(`   ✅ Smart Repair finalizado: ${recovered} aula(s) realocada(s).`);
     log.push(`   ⏳ Pendências remanescentes: ${remainingAfter}`);
     log.push(`   🪑 ${Math.max(0, totalCapacity - totalAllocatedFinal)} slots livres.`);
@@ -651,7 +701,7 @@ export async function smartRepairAsync(data, setData, setGenerationLog, setRepai
       log.push(`   ⚠️ ${finalOverage} aula(s) ultrapassando o limite do total de slots que é de ${totalCapacity}.`);
     }
 
-    setData(prev => ({ ...prev, schedule: manager.schedule }));
+    commitSchedule(manager.schedule);
     setGenerationLog(log);
     setRepairing(false);
   } catch (error) {

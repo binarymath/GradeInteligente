@@ -1,5 +1,6 @@
 import { DAYS, getAllSlots } from '../utils';
 import { classifySlotShift } from '../utils/time';
+import { SCOPE_ALL, isSlotCompatibleWithScope } from './periodScopeService';
 
 /**
  * Calcula a quantidade total de horários de aula ativos na semana para uma turma.
@@ -33,9 +34,9 @@ function getClassActiveLessonCapacity(cls, slotById) {
 
 /**
  * Calcula a quantidade de horários de aula disponíveis na semana para um professor,
- * levando em conta seus turnos e bloqueios (H. Extra Classe).
+ * levando em conta seus turnos, bloqueios (H. Extra Classe) e, opcionalmente, o período alvo.
  */
-function getTeacherAvailableLessonCapacity(teacher, allSlots) {
+function getTeacherAvailableLessonCapacity(teacher, allSlots, scopeShift = SCOPE_ALL) {
   const teacherShifts = teacher.shifts || [];
   const hasShifts = teacherShifts.length > 0;
   const shiftSet = new Set(teacherShifts);
@@ -43,6 +44,9 @@ function getTeacherAvailableLessonCapacity(teacher, allSlots) {
 
   const compatibleLessonSlots = allSlots.filter((slot) => {
     if (slot.type !== 'aula') return false;
+    if (scopeShift && scopeShift !== SCOPE_ALL && !isSlotCompatibleWithScope(slot, scopeShift)) {
+      return false;
+    }
     if (!hasShifts) return true;
     if (slot.shift && slot.shift.startsWith('Integral')) {
       return shiftSet.has(slot.shift);
@@ -67,7 +71,11 @@ function getTeacherAvailableLessonCapacity(teacher, allSlots) {
  * Valida todos os pré-requisitos necessários para gerar uma grade horária
  * e gera mensagens detalhadas formatadas para a tela de Log de Operação.
  */
-export function validateSchedulePrerequisites(data = {}) {
+export function validateSchedulePrerequisites(data = {}, options = {}) {
+  const { scopeShift = SCOPE_ALL, externalBlockedSlotsCount = 0 } = options || {};
+  const isScoped = Boolean(scopeShift && scopeShift !== SCOPE_ALL);
+  const scopeSuffix = isScoped ? ` no período ${scopeShift}` : '';
+
   const timeSlots = data.timeSlots || [];
   const subjects = data.subjects || [];
   const classes = data.classes || [];
@@ -75,7 +83,9 @@ export function validateSchedulePrerequisites(data = {}) {
   const activities = data.activities || [];
 
   const allSlots = getAllSlots(timeSlots);
-  const lessonSlots = allSlots.filter((s) => s.type === 'aula');
+  const lessonSlots = allSlots.filter(
+    (s) => s.type === 'aula' && (!isScoped || isSlotCompatibleWithScope(s, scopeShift))
+  );
   const slotById = new Map(timeSlots.map((s) => [s.id, s]));
   const subjectIds = new Set(subjects.map((s) => s.id));
   const classIds = new Set(classes.map((c) => c.id));
@@ -94,7 +104,9 @@ export function validateSchedulePrerequisites(data = {}) {
   if (lessonSlots.length === 0) {
     blockingErrors.push({
       id: 'timeSlots',
-      label: 'Nenhum horário de aula configurado',
+      label: isScoped
+        ? `Nenhum horário de aula configurado para o período ${scopeShift}`
+        : 'Nenhum horário de aula configurado',
       detail: 'O sistema precisa saber quais horários de aula existem em cada turno.',
       where: 'Menu lateral → "Configure os Horários"',
       howToFix: 'Adicione os períodos do tipo "Aula" (início, fim e turno).',
@@ -124,7 +136,7 @@ export function validateSchedulePrerequisites(data = {}) {
   if (classes.length === 0) {
     blockingErrors.push({
       id: 'classes',
-      label: 'Nenhuma turma cadastrada',
+      label: `Nenhuma turma cadastrada${scopeSuffix}`,
       detail: 'É necessário ter ao menos uma turma para alocar as aulas.',
       where: 'Menu lateral → "Cadastro" → aba "Turmas"',
       howToFix: 'Clique em "+ Nova Turma", escolha o turno e marque os horários ativos.',
@@ -132,7 +144,7 @@ export function validateSchedulePrerequisites(data = {}) {
   } else if (classesWithoutSlots.length > 0) {
     blockingErrors.push({
       id: 'classSlots',
-      label: `${classesWithoutSlots.length} turma(s) sem horários ativos definidos`,
+      label: `${classesWithoutSlots.length} turma(s) sem horários ativos definidos${scopeSuffix}`,
       detail: 'O gerador não sabe em quais dias/horários estas turmas têm aula:',
       items: classesWithoutSlots.map((c) => c.name || c.id),
       where: 'Menu lateral → "Cadastro" → aba "Turmas"',
@@ -155,7 +167,7 @@ export function validateSchedulePrerequisites(data = {}) {
   if (validActivities.length === 0) {
     blockingErrors.push({
       id: 'activities',
-      label: 'Nenhuma atribuição de aulas cadastrada',
+      label: `Nenhuma atribuição de aulas cadastrada${scopeSuffix}`,
       detail: 'Os cadastros sozinhos não bastam — é preciso vincular Professor + Matéria + Turma + Quantidade de aulas semanais.',
       where: 'Menu lateral → "Atribuições"',
       howToFix: 'Crie as atribuições definindo qual professor dá cada matéria em cada turma e quantas aulas por semana.',
@@ -220,7 +232,7 @@ export function validateSchedulePrerequisites(data = {}) {
       teachers.forEach((teacher) => {
         const needed = lessonsByTeacher.get(teacher.id) || 0;
         if (needed === 0) return;
-        const available = getTeacherAvailableLessonCapacity(teacher, allSlots);
+        const available = getTeacherAvailableLessonCapacity(teacher, allSlots, scopeShift);
         if (needed > available) {
           overloadedTeachers.push(
             `${teacher.name}: ${needed} aula(s) atribuída(s), mas apenas ${available} horário(s) disponível(is)`
@@ -257,12 +269,16 @@ export function validateSchedulePrerequisites(data = {}) {
   const canGenerate = blockingErrors.length === 0;
 
   // Monta linhas formatadas para o Log de Operação (aproveitando as cores do terminal em App.jsx)
-  const logLines = ['🔍 Verificando dados e pré-requisitos da grade...'];
+  const logLines = [
+    isScoped
+      ? `🔍 Verificando dados e pré-requisitos da grade (Período: ${scopeShift})...`
+      : '🔍 Verificando dados e pré-requisitos da grade...',
+  ];
 
   if (!canGenerate) {
     logLines.push('');
     logLines.push(
-      `❌ MOTIVO DA NÃO GERAÇÃO — ${blockingErrors.length} pendência(s) obrigatória(s) encontrada(s):`
+      `❌ MOTIVO DA NÃO GERAÇÃO${isScoped ? ` (${scopeShift})` : ''} — ${blockingErrors.length} pendência(s) obrigatória(s) encontrada(s):`
     );
 
     blockingErrors.forEach((err, index) => {
@@ -287,15 +303,24 @@ export function validateSchedulePrerequisites(data = {}) {
     logLines.push('   • 4º Gerar/Visualizar → clique em "Gerar Grade" ou "Gerar Grade Flash"');
   } else {
     logLines.push('');
-    logLines.push('⚠️ Nenhuma grade gerada ainda, mas todos os dados obrigatórios estão prontos!');
+    logLines.push(
+      isScoped
+        ? `⚠️ Nenhuma grade gerada ainda para o período ${scopeShift}, mas todos os dados obrigatórios estão prontos!`
+        : '⚠️ Nenhuma grade gerada ainda, mas todos os dados obrigatórios estão prontos!'
+    );
     logLines.push('✅ Resumo dos dados encontrados:');
-    logLines.push(`   • Horários de aula: ${lessonSlots.length}`);
+    logLines.push(`   • Horários de aula${scopeSuffix}: ${lessonSlots.length}`);
     logLines.push(`   • Matérias: ${subjects.length}`);
-    logLines.push(`   • Turmas: ${classes.length} (todas com horários ativos)`);
+    logLines.push(`   • Turmas${scopeSuffix}: ${classes.length} (todas com horários ativos)`);
     logLines.push(`   • Professores: ${teachers.length}`);
     logLines.push(
-      `   • Atribuições: ${validActivities.length} (${totalWeeklyLessons} aula(s)/semana)`
+      `   • Atribuições${scopeSuffix}: ${validActivities.length} (${totalWeeklyLessons} aula(s)/semana)`
     );
+    if (isScoped && externalBlockedSlotsCount > 0) {
+      logLines.push(
+        `   • 🔒 ${externalBlockedSlotsCount} horário(s) de professor(es) já reservado(s) em outros períodos serão respeitados automaticamente.`
+      );
+    }
 
     if (warnings.length > 0) {
       logLines.push('');

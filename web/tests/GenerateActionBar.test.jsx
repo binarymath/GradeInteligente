@@ -106,4 +106,116 @@ describe('GenerateActionBar', () => {
     expect(localStorage.getItem('grade_preferred_engine')).toBe('local');
     expect(container.textContent).toContain('Regerar Local');
   });
+
+  it('permite escolher período independente ou todo o horário junto e adapta ações ao escopo selecionado', () => {
+    const onChangeScope = vi.fn();
+    const onSmartRepair = vi.fn();
+    const periodSummary = {
+      total: {
+        shift: 'Todos',
+        classCount: 2,
+        expectedLessons: 20,
+        allocatedLessons: 10,
+        hasSchedule: true,
+        isComplete: false,
+      },
+      periods: [
+        {
+          shift: 'Manhã',
+          classCount: 1,
+          expectedLessons: 10,
+          allocatedLessons: 10,
+          hasSchedule: true,
+          isComplete: true,
+        },
+        {
+          shift: 'Tarde',
+          classCount: 1,
+          expectedLessons: 10,
+          allocatedLessons: 0,
+          hasSchedule: false,
+          isComplete: false,
+        },
+      ],
+    };
+
+    // Escopo em "Tarde" (sem grade ainda, mas Manhã tem 10 aulas)
+    act(() => {
+      root.render(
+        <GenerateActionBar
+          hasSchedule={true}
+          allocatedCount={10}
+          selectedScope="Tarde"
+          onChangeScope={onChangeScope}
+          periodSummary={periodSummary}
+          generating={false}
+          repairing={false}
+          cspFailed={false}
+          onVerify={vi.fn()}
+          onGenerateLocal={vi.fn()}
+          onGenerateCsp={vi.fn()}
+          onSmartRepair={onSmartRepair}
+          onOpenManualEdit={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('Tarde: sem grade');
+    expect(container.textContent).toContain('10 em outros períodos');
+    expect(container.textContent).toContain('Gerar Flash · Tarde');
+    expect(container.textContent).toContain('Período independente');
+    // Como Tarde não tem aulas ainda, Análise e Ajuste fica oculta para Tarde
+    expect(container.textContent).not.toContain('Análise e Ajuste');
+
+    // Clicar em "Manhã" dispara onChangeScope('Manhã')
+    const manhaBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Manhã')
+    );
+    act(() => {
+      manhaBtn.click();
+    });
+    expect(onChangeScope).toHaveBeenCalledWith('Manhã');
+
+    // Renderizando em "Manhã" (que já tem 10 aulas), Análise e Ajuste aparece e o botão vira Regerar Flash · Manhã
+    act(() => {
+      root.render(
+        <GenerateActionBar
+          hasSchedule={true}
+          allocatedCount={10}
+          selectedScope="Manhã"
+          onChangeScope={onChangeScope}
+          periodSummary={periodSummary}
+          generating={false}
+          repairing={false}
+          cspFailed={false}
+          onVerify={vi.fn()}
+          onGenerateLocal={vi.fn()}
+          onGenerateCsp={vi.fn()}
+          onSmartRepair={onSmartRepair}
+          onOpenManualEdit={vi.fn()}
+        />
+      );
+    });
+
+    expect(container.textContent).toContain('Manhã: 10 aula(s)');
+    expect(container.textContent).toContain('Regerar Flash · Manhã');
+    expect(container.textContent).toContain('Análise e Ajuste');
+
+    const repairBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Análise e Ajuste')
+    );
+    act(() => {
+      repairBtn.click();
+    });
+    expect(onSmartRepair).toHaveBeenCalledTimes(1);
+
+    // Voltar para "Todo o horário"
+    const allBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('Todo o horário')
+    );
+    act(() => {
+      allBtn.click();
+    });
+    expect(onChangeScope).toHaveBeenCalledWith('Todos');
+  });
 });

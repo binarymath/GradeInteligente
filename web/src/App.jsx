@@ -26,6 +26,16 @@ import { generateScheduleWithSolver } from './services/solverService';
 import { validateSchedulePrerequisites } from './services/preFlightValidator';
 import { isTeacherCompatibleWithShiftFilter } from './services/studyScheduleHelper';
 import { mergeImportedData } from './services/spreadsheetImportService';
+import {
+  SCOPE_ALL,
+  getAvailablePeriodsSummary,
+  buildScopedData,
+  mergeScopedSchedule,
+  findCrossPeriodConflicts,
+  parseScheduleKey,
+} from './services/periodScopeService';
+
+const GENERATION_SCOPE_STORAGE_KEY = 'grade_generation_scope';
 
 const App = () => {
   // ── Estado global: persistência gerida pelo useGradeData via TanStack Query ──
@@ -90,9 +100,36 @@ const App = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
   const [selectedShift, setSelectedShift] = useState('Todos');
+  const [generationScope, setGenerationScope] = useState(() => {
+    try {
+      return localStorage.getItem(GENERATION_SCOPE_STORAGE_KEY) || SCOPE_ALL;
+    } catch {
+      return SCOPE_ALL;
+    }
+  });
   const [studyTeacherFilter, setStudyTeacherFilter] = useState(null); // null = Todos os Professores, [] = Nenhum
   const [isSheetImportOpen, setIsSheetImportOpen] = useState(false);
   // calendarSettings e setCalendarSettings agora vêm do useGradeData hook (acima)
+
+  const periodSummary = useMemo(() => getAvailablePeriodsSummary(data), [data]);
+
+  const handleChangeGenerationScope = useCallback((nextScope) => {
+    const resolved = nextScope || SCOPE_ALL;
+    setGenerationScope(resolved);
+    try {
+      localStorage.setItem(GENERATION_SCOPE_STORAGE_KEY, resolved);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (generationScope === SCOPE_ALL) return;
+    const exists = periodSummary.periods.some((p) => p.shift === generationScope);
+    if (!exists) {
+      handleChangeGenerationScope(SCOPE_ALL);
+    }
+  }, [generationScope, periodSummary.periods, handleChangeGenerationScope]);
 
   const [showLog, setShowLog] = useState(true);
 
@@ -245,8 +282,19 @@ const App = () => {
   }, [setData]);
 
   const verifySchedule = useCallback(() => {
+    const {
+      isScoped,
+      scopedData,
+      preservedSchedule,
+      externalBlockedSlotsCount,
+    } = buildScopedData(data, generationScope, { includeTargetSchedule: true });
+    const headerMsg = isScoped
+      ? `🔍 Verificando grade do período: ${generationScope}...`
+      : '🔍 Verificando grade restaurada...';
+
+    setShowLog(true);
     setGenerating(true);
-    setGenerationLog(['🔍 Verificando grade restaurada...']);
+    setGenerationLog([headerMsg]);
 
     setTimeout(() => {
       // Forçar rolagem para o topo ao iniciar
@@ -254,10 +302,15 @@ const App = () => {
         logContainerRef.current.scrollTop = 0;
       }
 
-      const log = ['🔍 Verificando grade restaurada...'];
+      const log = [headerMsg];
+      const targetSchedule = scopedData.schedule || {};
+      const preservedCount = Object.keys(preservedSchedule || {}).length;
 
-      if (!data.schedule || Object.keys(data.schedule).length === 0) {
-        const preCheck = validateSchedulePrerequisites(data);
+      if (Object.keys(targetSchedule).length === 0) {
+        const preCheck = validateSchedulePrerequisites(scopedData, {
+          scopeShift: generationScope,
+          externalBlockedSlotsCount,
+        });
         setShowLog(true);
         setGenerationLog(preCheck.logLines);
         setIsVerified(preCheck.canGenerate);
@@ -266,27 +319,34 @@ const App = () => {
         return;
       }
 
+      if (isScoped && preservedCount > 0) {
+        log.push(`🔒 ${preservedCount} aula(s) em outros períodos (preservadas neste escopo).`);
+      }
+
       // PRÉ-PROCESSAR: Criar mapas para lookups O(1) em vez de O(n)
-      const classMap = new Map((data.classes || []).map(c => [c.id, c]));
-      const subjectMap = new Map((data.subjects || []).map(s => [s.id, s]));
-      const teacherMap = new Map((data.teachers || []).map(t => [t.id, t]));
+      const classMap = new Map((scopedData.classes || []).map(c => [c.id, c]));
+      const subjectMap = new Map((scopedData.subjects || []).map(s => [s.id, s]));
+      const teacherMap = new Map((scopedData.teachers || []).map(t => [t.id, t]));
 
       // Mapeamento extra para verificar conflito por NOME (Segunda Camada)
       const teacherNameMap = new Map(); // name -> id (apenas para referência reversa se precisar)
-      (data.teachers || []).forEach(t => {
+      (scopedData.teachers || []).forEach(t => {
         if (t.name) teacherNameMap.set(t.name.trim(), t.id);
       });
 
-      const totalSlots = Object.keys(data.schedule).length;
-      log.push(`✅ Grade contém ${totalSlots} aula(s) alocada(s).`);
+      const totalSlots = Object.keys(targetSchedule).length;
+      log.push(
+        isScoped
+          ? `✅ Período ${generationScope} contém ${totalSlots} aula(s) alocada(s).`
+          : `✅ Grade contém ${totalSlots} aula(s) alocada(s).`
+      );
 
       // Validar se alguma aula foi colocada fora do horário permitido da turma
       const invalidSlots = [];
-      for (const [key, entry] of Object.entries(data.schedule)) {
-        const [classId, dayStr, slotStr] = key.split('-');
-        const slotIdx = parseInt(slotStr, 10);
+      for (const [key, entry] of Object.entries(targetSchedule)) {
+        const { classId, dayStr, dayIdx, slotIdx } = parseScheduleKey(key, entry);
         const classData = classMap.get(classId);
-        const slot = data.timeSlots[slotIdx];
+        const slot = scopedData.timeSlots[slotIdx];
 
         if (!classData || !slot || Number.isNaN(slotIdx)) continue;
 
@@ -294,7 +354,6 @@ const App = () => {
         let allowed = true;
 
         if (classData.activeSlotsByDay && Object.keys(classData.activeSlotsByDay).length > 0) {
-          const dayIdx = DAYS.indexOf(dayStr);
           const activeForDay = dayIdx >= 0 ? classData.activeSlotsByDay[dayIdx] : null;
           if (!activeForDay || !activeForDay.includes(slotId)) {
             allowed = false;
@@ -325,7 +384,7 @@ const App = () => {
       const classesWithAulesButNoSlots = [];
       const classesWithAules = new Set();
       
-      for (const [key, entry] of Object.entries(data.schedule)) {
+      for (const [key, entry] of Object.entries(targetSchedule)) {
         classesWithAules.add(entry.classId);
       }
       
@@ -355,11 +414,29 @@ const App = () => {
         log.push('   3. Regenere a grade com "Gerar Grade" ou "Gerar Grade Flash"');
       }
 
+      // === CONFLITOS COM OUTROS PERÍODOS (modo independente) ===
+      if (isScoped && preservedCount > 0) {
+        const crossConflicts = findCrossPeriodConflicts(targetSchedule, preservedSchedule, data);
+        if (crossConflicts.length > 0) {
+          log.push('');
+          log.push(`🚨 CONFLITOS COM OUTROS PERÍODOS (${crossConflicts.length}):`);
+          crossConflicts.slice(0, 10).forEach((c) => {
+            log.push(
+              `   • Prof. ${c.teacherName} em ${c.dayLabel}: ${c.targetClassName} (${c.targetTimeLabel}) conflita com ${c.preservedClassName} (${c.preservedTimeLabel})`
+            );
+          });
+          if (crossConflicts.length > 10) {
+            log.push(`   ... mais ${crossConflicts.length - 10} conflito(s).`);
+          }
+          log.push(`   💡 Use "Análise e Ajuste" em ${generationScope} para realocar sem alterar os outros períodos.`);
+        }
+      }
+
       // === SEGUNDA CAMADA: VERIFICAÇÃO DE CONFLITO POR NOME DE PROFESSOR ===
       const allocationsByName = {}; // Key: "TeacherName|Day|Slot" -> [ {class, subject} ... ]
       const nameConflicts = [];
 
-      for (const [key, entry] of Object.entries(data.schedule)) {
+      for (const [key, entry] of Object.entries(targetSchedule)) {
         if (!entry.teacherId) continue;
 
         const teacher = teacherMap.get(entry.teacherId);
@@ -367,23 +444,7 @@ const App = () => {
 
         const teacherName = teacher.name.trim(); // Normaliza nome
 
-        // Recuperar Dia/Slot de forma robusta
-        let dayIdx = entry.dayIdx;
-        let slotIdx = entry.slotIdx;
-
-        // Tentativa 1: Do próprio objeto (se salvo)
-        // Tentativa 2: Da key
-        if (dayIdx === undefined || slotIdx === undefined) {
-          const parts = key.split('-');
-          if (parts.length >= 3) {
-            // Formato esperado: classId-Dia-Slot
-            const dayStr = parts[1];
-            const sStr = parts[2];
-            dayIdx = DAYS.indexOf(dayStr);
-            slotIdx = parseInt(sStr, 10);
-          }
-        }
-
+        const { dayIdx, slotIdx } = parseScheduleKey(key, entry);
         if (dayIdx === undefined || dayIdx === -1 || slotIdx === undefined || isNaN(slotIdx)) continue;
 
         const timeKey = `${dayIdx}-${slotIdx}`;
@@ -407,8 +468,8 @@ const App = () => {
           const dIdx = parseInt(dIdxStr);
           const sIdx = parseInt(sIdxStr);
 
-          const slotLabel = data.timeSlots[sIdx]
-            ? `${data.timeSlots[sIdx].start}-${data.timeSlots[sIdx].end}`
+          const slotLabel = scopedData.timeSlots[sIdx]
+            ? `${scopedData.timeSlots[sIdx].start}-${scopedData.timeSlots[sIdx].end}`
             : `Slot ${sIdx}`;
           const dayLabel = DAYS[dIdx];
 
@@ -434,7 +495,7 @@ const App = () => {
       };
 
       const allocations = {};
-      for (const [key, entry] of Object.entries(data.schedule)) {
+      for (const [key, entry] of Object.entries(targetSchedule)) {
         if (!entry.classId || !entry.subjectId) {
           continue;
         }
@@ -447,7 +508,7 @@ const App = () => {
 
       // Verifica pendências baseado em (matéria-turma-professor)
       const demandMap = {};
-      for (const activity of data.activities) {
+      for (const activity of scopedData.activities) {
         const key = makeActivityKey(activity.classId, activity.subjectId, activity.teacherId);
         if (!demandMap[key]) demandMap[key] = { totalNeeded: 0, activity };
         demandMap[key].totalNeeded += Number(activity.quantity) || 0;
@@ -489,8 +550,9 @@ const App = () => {
 
           // Coletar localização (dia/horário) das aulas excedentes
           const locations = allocations[key].map(alloc => {
-            const slot = data.timeSlots[alloc.entry.slotIdx];
-            const dayName = data.schedule[alloc.key]?.dayLabel || 'Dia?';
+            const { dayStr, slotIdx } = parseScheduleKey(alloc.key, alloc.entry);
+            const slot = scopedData.timeSlots[slotIdx];
+            const dayName = targetSchedule[alloc.key]?.dayLabel || dayStr || 'Dia?';
             return `${dayName} ${slot?.start || '?'}-${slot?.end || '?'}`;
           });
 
@@ -522,7 +584,11 @@ const App = () => {
       }
 
       if (pending === 0 && excess === 0) {
-        log.push('✅ Grade está completa e balanceada!');
+        log.push(
+          isScoped
+            ? `✅ Grade do período ${generationScope} está completa e balanceada!`
+            : '✅ Grade está completa e balanceada!'
+        );
       } else {
         log.push('💡 Use "Análise e Ajuste" para corrigir pendências/excessos.');
       }
@@ -531,13 +597,13 @@ const App = () => {
       // Mostrar apenas se estiver tudo perfeito para não poluir
       if (pending === 0 && excess === 0) {
         log.push('');
-        log.push('📋 ANÁLISE DE SATISFAÇÃO');
+        log.push(`📋 ANÁLISE DE SATISFAÇÃO${isScoped ? ` (${generationScope})` : ''}`);
 
         // Satisfação por Professor
         log.push('');
         log.push('👨‍🏫 Status por Professor:');
         const teacherStatus = new Map();
-        for (const activity of data.activities) {
+        for (const activity of scopedData.activities) {
           const teacherId = activity.teacherId || 'nenhum';
           if (!teacherStatus.has(teacherId)) {
             const t = teacherMap.get(teacherId);
@@ -569,7 +635,7 @@ const App = () => {
         log.push('');
         log.push('📚 Status por Disciplina:');
         const subjectStatus = new Map();
-        for (const activity of data.activities) {
+        for (const activity of scopedData.activities) {
           const subjectId = activity.subjectId;
           if (!subjectStatus.has(subjectId)) {
             const s = subjectMap.get(subjectId);
@@ -598,7 +664,7 @@ const App = () => {
         const classStatus = new Map();
         const classSubjects = new Map(); // Rastrear disciplinas únicas por turma
 
-        for (const activity of data.activities) {
+        for (const activity of scopedData.activities) {
           const classId = activity.classId;
           if (!classStatus.has(classId)) {
             const c = classMap.get(classId);
@@ -630,7 +696,7 @@ const App = () => {
 
       // Contar slots usados por turma (otimizado)
       const usedByClass = new Map();
-      for (const entry of Object.values(data.schedule)) {
+      for (const entry of Object.values(targetSchedule)) {
         if (entry.classId) {
           usedByClass.set(entry.classId, (usedByClass.get(entry.classId) || 0) + 1);
         }
@@ -640,7 +706,7 @@ const App = () => {
       let totalPossible = 0;
       let totalUsed = 0;
       const freeSlotsWarn = [];
-      for (const cls of (data.classes || [])) {
+      for (const cls of (scopedData.classes || [])) {
         // Total de slots = contagem REAL de slots permitidos por dia, não soma de IDs
         let totalSlots = 0;
         if (cls.activeSlotsByDay && Object.keys(cls.activeSlotsByDay).length > 0) {
@@ -693,45 +759,33 @@ const App = () => {
         }
       }
 
-      // Mapa diário: cada turma deveria ter 7 aulas por dia (7*5 = 35 semanais)
+      // Mapa diário por turma no escopo
       const dailyCountByClass = new Map();
-      for (const cls of (data.classes || [])) {
+      for (const cls of (scopedData.classes || [])) {
         dailyCountByClass.set(cls.id, Array(DAYS.length).fill(0));
       }
 
-      for (const [scheduleKey, entry] of Object.entries(data.schedule)) {
-        // Parse schedule key format: classId-dayName-slotIdx
-        const parts = scheduleKey.split('-');
-        if (parts.length >= 3) {
-          const classId = parts[0];
-          const dayName = parts[1];
-          const dayIdx = DAYS.indexOf(dayName);
-
-          if (classId && dayIdx >= 0 && dayIdx < DAYS.length && dailyCountByClass.has(classId)) {
-            const arr = dailyCountByClass.get(classId);
-            arr[dayIdx] = (arr[dayIdx] || 0) + 1;
-          }
+      for (const [scheduleKey, entry] of Object.entries(targetSchedule)) {
+        const { classId, dayIdx } = parseScheduleKey(scheduleKey, entry);
+        if (classId && dayIdx >= 0 && dayIdx < DAYS.length && dailyCountByClass.has(classId)) {
+          const arr = dailyCountByClass.get(classId);
+          arr[dayIdx] = (arr[dayIdx] || 0) + 1;
         }
       }
       log.push('');
-      log.push('🗓️ Aulas por dia (esperado: 7 por dia, 35 semanais):');
-      for (const cls of (data.classes || [])) {
+      log.push('🗓️ Aulas por dia:');
+      for (const cls of (scopedData.classes || [])) {
         // Recalcular com validação: apenas contar aulas que estão em slots permitidos
         const dailyByDay = Array(DAYS.length).fill(0);
         const validAllocations = new Map(); // rastrear o que é válido
 
-        for (const [scheduleKey, entry] of Object.entries(data.schedule)) {
+        for (const [scheduleKey, entry] of Object.entries(targetSchedule)) {
           if (entry.classId !== cls.id) continue;
 
-          const parts = scheduleKey.split('-');
-          if (parts.length < 3) continue;
-          const [, dayName, slotStr] = parts;
-          const slotIdx = parseInt(slotStr, 10);
-          const dayIdx = DAYS.indexOf(dayName);
+          const { dayIdx, slotIdx } = parseScheduleKey(scheduleKey, entry);
+          if (dayIdx < 0 || dayIdx >= DAYS.length || Number.isNaN(slotIdx)) continue;
 
-          if (dayIdx < 0 || dayIdx >= DAYS.length) continue;
-
-          const slot = data.timeSlots[slotIdx];
+          const slot = scopedData.timeSlots[slotIdx];
           if (!slot) continue;
 
           const slotId = slot.id || String(slotIdx);
@@ -783,10 +837,20 @@ const App = () => {
       setHasVerifiedOnce(true);
       setGenerating(false);
     }, 100);
-  }, [data]);
+  }, [data, generationScope]);
 
   const generateSchedule = useCallback(() => {
-    const preCheck = validateSchedulePrerequisites(data);
+    const {
+      isScoped,
+      scopedData,
+      preservedSchedule,
+      externalBlockedSlotsCount,
+    } = buildScopedData(data, generationScope, { includeTargetSchedule: false });
+
+    const preCheck = validateSchedulePrerequisites(scopedData, {
+      scopeShift: generationScope,
+      externalBlockedSlotsCount,
+    });
     if (!preCheck.canGenerate) {
       setShowLog(true);
       setGenerationLog(preCheck.logLines);
@@ -804,16 +868,41 @@ const App = () => {
       workerRef.current = null;
     }
 
-    // Clear schedule immediately for visual feedback and consistency
-    setData(prev => ({ ...prev, schedule: {}, scheduleConflicts: [] }));
+    // Limpar apenas o escopo alvo imediatamente (preserva os demais períodos quando independente)
+    setData(prev => ({
+      ...prev,
+      schedule: isScoped
+        ? mergeScopedSchedule(prev.schedule, {}, generationScope, prev.classes, prev.timeSlots)
+        : {},
+      scheduleConflicts: [],
+    }));
 
-    // Pass clean data to the generator to ensure no ghost conflicts
-    const cleanData = { ...data, schedule: {}, scheduleConflicts: [] };
-    workerRef.current = generateScheduleAsync(cleanData, setData, setGenerationLog, setGenerating);
-  }, [data]);
+    // Pass clean scoped data to the generator to ensure no ghost conflicts
+    const cleanData = { ...scopedData, schedule: {}, scheduleConflicts: [] };
+    workerRef.current = generateScheduleAsync(
+      cleanData,
+      setData,
+      setGenerationLog,
+      setGenerating,
+      {
+        scopeShift: generationScope,
+        preservedCount: Object.keys(preservedSchedule || {}).length,
+      }
+    );
+  }, [data, setData, generationScope]);
 
   const generateScheduleCsp = useCallback(async () => {
-    const preCheck = validateSchedulePrerequisites(data);
+    const {
+      isScoped,
+      scopedData,
+      preservedSchedule,
+      externalBlockedSlotsCount,
+    } = buildScopedData(data, generationScope, { includeTargetSchedule: false });
+
+    const preCheck = validateSchedulePrerequisites(scopedData, {
+      scopeShift: generationScope,
+      externalBlockedSlotsCount,
+    });
     if (!preCheck.canGenerate) {
       setShowLog(true);
       setGenerationLog(preCheck.logLines);
@@ -828,23 +917,50 @@ const App = () => {
       workerRef.current = null;
     }
 
+    const preservedCount = Object.keys(preservedSchedule || {}).length;
     setCspFailed(false);
     setGenerating(true);
-    setGenerationLog(['🧠 Iniciando geração com Motor CSP (OR-Tools via API Python)...']);
+    setGenerationLog(
+      isScoped
+        ? [
+            `🧠 Iniciando geração com Motor CSP (OR-Tools) — Período: ${generationScope}...`,
+            ...(preservedCount > 0
+              ? [
+                  `🔒 ${preservedCount} aula(s) de outros períodos serão preservadas${
+                    externalBlockedSlotsCount > 0
+                      ? ` (${externalBlockedSlotsCount} horário(s) de professor(es) bloqueados para evitar conflitos)`
+                      : ''
+                  }.`,
+                ]
+              : []),
+          ]
+        : ['🧠 Iniciando geração com Motor CSP (OR-Tools via API Python)...']
+    );
 
     try {
-      const cleanData = { ...data, schedule: {}, scheduleConflicts: [] };
+      const cleanData = { ...scopedData, schedule: {}, scheduleConflicts: [] };
       const schedule = await generateScheduleWithSolver(cleanData, (line) => {
         setGenerationLog(prev => [...prev, line]);
       });
 
-      setData(prev => ({ ...prev, schedule, scheduleConflicts: [] }));
+      setData(prev => ({
+        ...prev,
+        schedule: isScoped
+          ? mergeScopedSchedule(prev.schedule, schedule, generationScope, prev.classes, prev.timeSlots)
+          : schedule,
+        scheduleConflicts: [],
+      }));
       setIsVerified(true);
       setHasVerifiedOnce(true);
+      const scopeCount = Object.keys(schedule).length;
       setGenerationLog(prev => [
         ...prev,
-        '🎯 Grade gerada com sucesso via CSP.',
-        `📦 Total de alocações: ${Object.keys(schedule).length}`
+        isScoped
+          ? `🎯 Grade do período ${generationScope} gerada com sucesso via CSP (demais períodos preservados).`
+          : '🎯 Grade gerada com sucesso via CSP.',
+        isScoped
+          ? `📦 Alocações em ${generationScope}: ${scopeCount} | Total na escola: ${preservedCount + scopeCount}`
+          : `📦 Total de alocações: ${scopeCount}`
       ]);
     } catch (error) {
       setCspFailed(true);
@@ -857,7 +973,7 @@ const App = () => {
     } finally {
       setGenerating(false);
     }
-  }, [data, setData]);
+  }, [data, setData, generationScope]);
 
   // Cleanup: terminar worker se o componente for desmontado durante uma geração
   useEffect(() => {
@@ -869,10 +985,12 @@ const App = () => {
     };
   }, []);
 
-  const handleSmartRepair = useCallback(() =>
-    smartRepairAsync(data, setData, setGenerationLog, setRepairing),
-    [data]
-  );
+  const handleSmartRepair = useCallback(() => {
+    setShowLog(true);
+    return smartRepairAsync(data, setData, setGenerationLog, setRepairing, {
+      scopeShift: generationScope,
+    });
+  }, [data, setData, generationScope]);
 
   const hasSchedule = Object.keys(data.schedule || {}).length > 0;
   const flashButtonLabel = generating ? 'Gerando Grade Flash...' : 'Gerar Grade Flash';
@@ -1004,6 +1122,9 @@ const App = () => {
               <GenerateActionBar
                 hasSchedule={hasSchedule}
                 allocatedCount={Object.keys(data.schedule || {}).length}
+                selectedScope={generationScope}
+                onChangeScope={handleChangeGenerationScope}
+                periodSummary={periodSummary}
                 generating={generating}
                 repairing={repairing}
                 cspFailed={cspFailed}
