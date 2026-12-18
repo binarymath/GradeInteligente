@@ -405,8 +405,8 @@ const GenerateActionBar = ({
               const isSelected = selectedScope === period.shift;
               const dotClass = period.isComplete
                 ? isSelected
-                  ? 'bg-emerald-200'
-                  : 'bg-emerald-500'
+                  ? 'bg-sky-200'
+                  : 'bg-sky-500'
                 : period.hasSchedule
                 ? isSelected
                   ? 'bg-amber-200'
@@ -457,7 +457,7 @@ const GenerateActionBar = ({
           {/* Indicador contextual do modo ativo */}
           {isScoped ? (
             <span
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full"
               title="Ao gerar ou ajustar neste modo, os demais períodos permanecem intactos e professores já ocupados em outros períodos não sofrerão conflitos"
             >
               <Lock size={11} />

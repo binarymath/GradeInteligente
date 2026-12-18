@@ -17,9 +17,9 @@ const ToastBanner = ({ toast, onDismiss }) => {
 
   const variants = {
     success: {
-      container: 'bg-emerald-900 text-white border-emerald-700',
+      container: 'bg-indigo-900 text-white border-indigo-700',
       Icon: CheckCircle2,
-      iconClass: 'text-emerald-300',
+      iconClass: 'text-sky-300',
     },
     warning: {
       container: 'bg-amber-900 text-white border-amber-700',

@@ -1156,12 +1156,12 @@ const App = () => {
                   {showLog && (
                     <div
                       ref={logContainerRef}
-                      className="bg-gradient-to-br from-slate-900 to-slate-800 text-slate-100 p-4 rounded-lg border-l-4 border-emerald-500 shadow-lg max-h-96 overflow-y-auto"
+                      className="bg-gradient-to-br from-slate-900 to-slate-800 text-slate-100 p-4 rounded-lg border-l-4 border-indigo-500 shadow-lg max-h-96 overflow-y-auto"
                       role="log"
                       aria-live="polite"
                       aria-label="Log de geração da grade"
                     >
-                      <div className="mb-3 font-bold text-emerald-400 text-sm">📋 Log de Operação:</div>
+                      <div className="mb-3 font-bold text-sky-400 text-sm">📋 Log de Operação:</div>
                       {generationLog.map((logLine, i) => {
                         // Colorir diferentes tipos de mensagens
                         let textColor = 'text-slate-300';
@@ -1171,7 +1171,7 @@ const App = () => {
                         if (!logLine || typeof logLine !== 'string') return null;
 
                         if (logLine.includes('✅')) {
-                          textColor = 'text-emerald-300';
+                          textColor = 'text-sky-300';
                           fontWeight = 'font-semibold';
                         } else if (logLine.includes('❌') || logLine.includes('⚠️')) {
                           textColor = 'text-orange-300';
@@ -1182,7 +1182,7 @@ const App = () => {
                         } else if (logLine.includes('💡')) {
                           textColor = 'text-amber-300';
                         } else if (logLine.includes('📍')) {
-                          textColor = 'text-cyan-300';
+                          textColor = 'text-sky-300';
                           fontWeight = 'font-medium';
                         } else if (logLine.includes('•')) {
                           textColor = 'text-slate-400';

@@ -149,9 +149,9 @@ const TimeSettingsSection = ({ data, setData }) => {
         <div className="mb-4">
           <div className="flex flex-wrap gap-2 text-xs">
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-100 text-amber-700 font-bold"><Sunrise size={12}/> Manhã</span>
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-100 text-emerald-700 font-bold"><Sun size={12}/> Tarde</span>
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-orange-100 text-orange-700 font-bold"><Sun size={12}/> Tarde</span>
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-violet-100 text-violet-700 font-bold"><Moon size={12}/> Noite</span>
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-teal-100 text-teal-700 font-bold"><CloudSun size={12}/> Integral (Manhã e Tarde)</span>
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-100 text-sky-700 font-bold"><CloudSun size={12}/> Integral (Manhã e Tarde)</span>
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-fuchsia-100 text-fuchsia-700 font-bold"><Sunset size={12}/> Integral (Tarde e Noite)</span>
           </div>
           <div className="mt-2 text-xs text-slate-500">
@@ -299,11 +299,11 @@ const TimeSettingsSection = ({ data, setData }) => {
                       const styles = lbl.startsWith('Manhã')
                         ? 'bg-amber-100 text-amber-700'
                         : lbl.startsWith('Tarde')
-                          ? 'bg-emerald-100 text-emerald-700'
+                          ? 'bg-orange-100 text-orange-700'
                           : lbl.startsWith('Noite')
                             ? 'bg-violet-100 text-violet-700'
                             : lbl.startsWith('Integral (Manhã e Tarde)')
-                              ? 'bg-teal-100 text-teal-700'
+                              ? 'bg-sky-100 text-sky-700'
                               : 'bg-fuchsia-100 text-fuchsia-700';
                       return <span className={`inline-flex items-center px-2 py-1 rounded text-xs font-bold ${styles}`}>{lbl}{slot.shift ? '' : ' (auto)'}</span>;
                     })()}
@@ -311,7 +311,7 @@ const TimeSettingsSection = ({ data, setData }) => {
                   <td className="px-4 py-3 text-right flex justify-end gap-2">
                     {editingId === slot.id ? (
                       <>
-                        <button onClick={saveEdit} className="text-emerald-600 hover:text-emerald-700 p-1"><Check size={16} /></button>
+                        <button onClick={saveEdit} className="text-indigo-600 hover:text-indigo-700 p-1"><Check size={16} /></button>
                         <button onClick={cancelEdit} className="text-slate-400 hover:text-slate-600 p-1"><X size={16} /></button>
                       </>
                     ) : (

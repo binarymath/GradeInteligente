@@ -341,7 +341,7 @@ const SynchronousConfigModal = ({ subject, data, onSave, onClose }) => {
                         </button>
                         <button
                           onClick={handleSaveEdit}
-                          className="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors text-sm font-medium flex items-center gap-2"
+                          className="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors text-sm font-medium flex items-center gap-2"
                         >
                           <Check size={16} /> Salvar
                         </button>
@@ -452,7 +452,7 @@ const SynchronousConfigModal = ({ subject, data, onSave, onClose }) => {
                 onClick={handleSaveAll}
                 disabled={disabled}
                 title={disabled ? (editingId ? 'Conclua a edição antes de salvar' : 'Há erros nas configurações') : 'Salvar todas as configurações'}
-                className={`px-6 py-2 rounded-lg transition-colors font-medium flex items-center gap-2 ${disabled ? 'bg-slate-300 text-slate-600 cursor-not-allowed' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
+                className={`px-6 py-2 rounded-lg transition-colors font-medium flex items-center gap-2 ${disabled ? 'bg-slate-300 text-slate-600 cursor-not-allowed' : 'bg-indigo-600 text-white hover:bg-indigo-700'}`}
               >
                 <Check size={18} /> Salvar Configurações
               </button>

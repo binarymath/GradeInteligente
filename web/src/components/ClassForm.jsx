@@ -130,10 +130,10 @@ const ClassForm = ({ timeSlots, selectedShift, activeSlotsByDay, setActiveSlotsB
                   <td className="px-2 py-2 border-b border-l border-slate-100 text-center">
                     <button
                       onClick={() => toggleSlotForAllDays(slot.id)}
-                      className={`w-5 h-5 rounded flex items-center justify-center transition-colors mx-auto ${allDaysHaveSlot ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}`}
+                      className={`w-5 h-5 rounded flex items-center justify-center transition-colors mx-auto ${allDaysHaveSlot ? 'bg-indigo-100 text-indigo-700 hover:bg-indigo-200' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}`}
                       title={allDaysHaveSlot ? "Remover de todos os dias" : "Adicionar a todos os dias"}
                     >
-                      {allDaysHaveSlot ? <div className="w-2 h-2 bg-emerald-600 rounded-full" /> : <Plus size={12} />}
+                      {allDaysHaveSlot ? <div className="w-2 h-2 bg-indigo-600 rounded-full" /> : <Plus size={12} />}
                     </button>
                   </td>
                 </tr>

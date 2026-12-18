@@ -116,7 +116,7 @@ describe('Helpers da Seção de Cadastro (constants.js)', () => {
   it('retorna fallback seguro para colorIndex inválido', () => {
     const safe = getSafeSubjectColor(99);
     expect(safe.index).toBe(0);
-    expect(safe.bar).toBe('bg-emerald-500');
+    expect(safe.bar).toBe('bg-sky-500');
   });
 
   it('calcula corretamente o resumo semanal de aulas da turma', () => {

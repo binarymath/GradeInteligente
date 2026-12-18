@@ -252,7 +252,7 @@ const ClassScheduleMatrix = ({
                         onClick={() => toggleSlotForAllDays(slot.id)}
                         className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors mx-auto border ${
                           allDaysHaveSlot
-                            ? 'bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-emerald-200'
+                            ? 'bg-indigo-100 text-indigo-700 border-indigo-200 hover:bg-indigo-200'
                             : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
                         }`}
                         title={

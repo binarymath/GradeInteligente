@@ -158,7 +158,7 @@ const ManualEditSection = ({ data, setData }) => {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => exportAllSchedulesToExcel(data)}
-                className="px-3 py-2 bg-green-50 text-green-700 rounded hover:bg-green-100 flex items-center gap-2 text-sm font-bold transition-colors"
+                className="px-3 py-2 bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100 flex items-center gap-2 text-sm font-bold transition-colors"
               >
                 <FileSpreadsheet size={16} /> Excel
               </button>

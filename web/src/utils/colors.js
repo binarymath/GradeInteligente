@@ -8,7 +8,10 @@ export const getSubjectColor = (id, name = '') => {
     for (let i = 0; i < name.length; i++) {
         hash = name.charCodeAt(i) + ((hash << 5) - hash);
     }
-    const hue = Math.abs(hash % 360);
+    // Evita faixa verde/verde-azulada (80°–184°) na geração de cores
+    const nonGreenSpan = 255; // [0..79] (80°) + [185..359] (175°)
+    const rawHue = Math.abs(hash % nonGreenSpan);
+    const hue = rawHue < 80 ? rawHue : rawHue + 105;
     // Convert HSL to HEX purely for ICS compatibility
     const h = hue;
     const s = 65;

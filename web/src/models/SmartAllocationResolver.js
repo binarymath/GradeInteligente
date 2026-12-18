@@ -1035,7 +1035,7 @@ class SmartAllocationResolver {
     }
 
     // Se nada claro, sugerir escolher um slot verde (já marcado como disponível)
-    return `Escolha um dos slots livres destacados em verde para ${label} ou libere um horário removendo uma aula menos prioritária.`;
+    return `Escolha um dos slots livres disponíveis para ${label} ou libere um horário removendo uma aula menos prioritária.`;
   }
 
   /**

@@ -127,7 +127,7 @@ const ClassCard = ({
                   isOverloaded
                     ? 'text-red-600'
                     : fillPct === 100
-                    ? 'text-emerald-700'
+                    ? 'text-indigo-700'
                     : 'text-slate-700'
                 }`}
               >
@@ -140,7 +140,7 @@ const ClassCard = ({
                   isOverloaded
                     ? 'bg-red-500'
                     : fillPct === 100
-                    ? 'bg-emerald-500'
+                    ? 'bg-indigo-500'
                     : 'bg-indigo-500'
                 }`}
                 style={{ width: `${fillPct}%` }}

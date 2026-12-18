@@ -63,7 +63,7 @@ const TeacherForm = ({
         />
         <button 
           onClick={handleSubmit} 
-          className="bg-emerald-600 text-white px-3 py-2 rounded text-sm font-bold hover:bg-emerald-700"
+          className="bg-indigo-600 text-white px-3 py-2 rounded text-sm font-bold hover:bg-indigo-700"
           aria-label="Salvar professor"
         >
           <Check size={16} />

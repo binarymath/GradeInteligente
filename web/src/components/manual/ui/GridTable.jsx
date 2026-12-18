@@ -207,7 +207,7 @@ const GridTable = ({
                 >
                     <div className="font-bold mb-2 border-b border-slate-600 pb-1 flex justify-between">
                         <span>Alocações Atuais</span>
-                        <span className="text-emerald-400">{tooltip.allocations.length}/{tooltip.total}</span>
+                        <span className="text-sky-400">{tooltip.allocations.length}/{tooltip.total}</span>
                     </div>
                     {tooltip.allocations.length === 0 ? (
                         <div className="text-slate-400 italic">Nenhuma aula alocada ainda.</div>

@@ -50,7 +50,7 @@ const SubjectForm = ({
         />
         <button 
           onClick={handleSubmit} 
-          className="bg-emerald-600 text-white px-3 py-2 rounded text-sm hover:bg-emerald-700"
+          className="bg-indigo-600 text-white px-3 py-2 rounded text-sm hover:bg-indigo-700"
           aria-label="Salvar matéria"
         >
           <Check size={16} />

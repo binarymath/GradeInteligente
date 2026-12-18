@@ -163,7 +163,7 @@ const SubjectCard = ({
           <button
             type="button"
             onClick={() => onExport(subject)}
-            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 border border-transparent hover:border-indigo-200 transition-colors"
             title="Exportar relatório de aulas da matéria"
           >
             <Download size={13} />

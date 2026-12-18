@@ -499,7 +499,7 @@ const DataInputSection = ({
       Icon: GraduationCap,
       activeBorder: 'border-indigo-500 ring-2 ring-indigo-100 bg-indigo-50/40',
       iconActive: 'bg-indigo-600 text-white',
-      iconIdle: 'bg-emerald-50 text-emerald-600',
+      iconIdle: 'bg-sky-50 text-sky-600',
     },
   ];
 

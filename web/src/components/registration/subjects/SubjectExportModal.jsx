@@ -174,7 +174,7 @@ const SubjectExportModal = ({ subject, data, onClose, calendarSettings }) => {
       >
         <div className="bg-slate-50 px-5 py-4 border-b border-slate-200 flex justify-between items-center">
           <h3 className="font-bold text-slate-800 flex items-center gap-2 text-base">
-            <Download size={18} className="text-emerald-600" />
+            <Download size={18} className="text-indigo-600" />
             Relatório: {subject.name}
           </h3>
           <button
@@ -252,7 +252,7 @@ const SubjectExportModal = ({ subject, data, onClose, calendarSettings }) => {
                       <div
                         className={`w-4 h-4 rounded border flex items-center justify-center ${
                           checked
-                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
                             : 'border-slate-300'
                         }`}
                       >
@@ -266,14 +266,14 @@ const SubjectExportModal = ({ subject, data, onClose, calendarSettings }) => {
             )}
           </div>
 
-          <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200 text-center">
-            <span className="text-xs font-medium text-emerald-700 block">
+          <div className="bg-sky-50/70 p-4 rounded-xl border border-sky-200 text-center">
+            <span className="text-xs font-medium text-sky-700 block">
               Total Estimado no Período
             </span>
-            <span className="text-3xl font-extrabold text-emerald-900 mt-0.5 block">
+            <span className="text-3xl font-extrabold text-sky-900 mt-0.5 block">
               {countData.total}
             </span>
-            <span className="text-xs text-emerald-600 block">aulas na grade atual</span>
+            <span className="text-xs text-sky-600 block">aulas na grade atual</span>
           </div>
         </div>
 
@@ -288,7 +288,7 @@ const SubjectExportModal = ({ subject, data, onClose, calendarSettings }) => {
           <button
             type="button"
             onClick={exportExcel}
-            className="px-4 py-2 text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg flex items-center gap-2 shadow-sm transition-colors"
+            className="px-4 py-2 text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg flex items-center gap-2 shadow-sm transition-colors"
           >
             <Download size={16} /> Baixar CSV / Excel
           </button>

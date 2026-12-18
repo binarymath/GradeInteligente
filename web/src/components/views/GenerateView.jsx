@@ -55,9 +55,9 @@ const GenerateView = ({
                     <button
                         onClick={repairing ? null : handleSmartRepair}
                         disabled={generating || repairing}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                        className="flex items-center gap-2 px-5 py-2.5 rounded-lg font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition-colors"
                     >
-                        {repairing ? <div className="animate-spin h-4 w-4 border-2 border-emerald-600 border-t-transparent rounded-full" /> : <Settings size={18} />}
+                        {repairing ? <div className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" /> : <Settings size={18} />}
                         {repairing ? 'Ajustando...' : 'Ajustar'}
                     </button>
 
@@ -93,7 +93,7 @@ const GenerateView = ({
                 <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[500px] animate-in fade-in slide-in-from-top-4 duration-300">
                     <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center sticky top-0 z-10">
                         <h3 className="font-bold text-slate-700 flex items-center gap-2">
-                            <div className={`w-2 h-2 rounded-full ${isVerified ? 'bg-emerald-500' : 'bg-amber-500'} animate-pulse`}></div>
+                            <div className={`w-2 h-2 rounded-full ${isVerified ? 'bg-sky-500' : 'bg-amber-500'} animate-pulse`}></div>
                             Status da Operação
                         </h3>
                         <div className="flex gap-2">
@@ -109,7 +109,7 @@ const GenerateView = ({
                         <div ref={logContainerRef} className="p-4 overflow-y-auto bg-slate-900 font-mono text-xs md:text-sm leading-relaxed text-slate-300 custom-scrollbar">
                             {generationLog.map((line, idx) => {
                                 let className = "py-0.5 border-l-2 pl-3 border-transparent hover:bg-white/5 transition-colors block";
-                                if (line.includes('✅') || line.includes('Finalizado')) className += " text-emerald-400 border-emerald-500/50 bg-emerald-500/5";
+                                if (line.includes('✅') || line.includes('Finalizado')) className += " text-sky-400 border-sky-500/50 bg-sky-500/5";
                                 else if (line.includes('⚠️') || line.includes('conflito')) className += " text-amber-300 border-amber-500/50 bg-amber-500/5";
                                 else if (line.includes('🚨') || line.includes('Erro')) className += " text-red-400 border-red-500/50 bg-red-500/5 font-bold";
                                 else if (line.includes('💡')) className += " text-blue-300 border-blue-500/50";

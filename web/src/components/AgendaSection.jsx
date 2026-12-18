@@ -54,10 +54,10 @@ const AgendaSection = ({ data, calendarSettings, setCalendarSettings }) => {
 
   const TE_COLORS = [
     { name: 'Laranja', style: 'bg-orange-100 border-orange-300 text-orange-800' },
-    { name: 'Teal', style: 'bg-teal-100 border-teal-300 text-teal-800' },
+    { name: 'Celeste', style: 'bg-sky-100 border-sky-300 text-sky-800' },
     { name: 'Azul', style: 'bg-blue-100 border-blue-300 text-blue-800' },
     { name: 'Roxo', style: 'bg-purple-100 border-purple-300 text-purple-800' },
-    { name: 'Verde', style: 'bg-emerald-100 border-emerald-300 text-emerald-800' },
+    { name: 'Índigo', style: 'bg-indigo-100 border-indigo-300 text-indigo-800' },
     { name: 'Rosa', style: 'bg-pink-100 border-pink-300 text-pink-800' },
   ];
 
@@ -482,7 +482,7 @@ const AgendaSection = ({ data, calendarSettings, setCalendarSettings }) => {
                       <Clock size={14} />
                       {myEvents.length > 0 ? `${myEvents.length} Eventos` : 'Eventos'}
                     </button>
-                    <button onClick={() => generateICSForTeacher(data, calendarSettings, teacher.id)} className="flex items-center gap-1 bg-emerald-600 text-white px-2 py-1.5 rounded text-xs font-medium hover:bg-emerald-700 shadow-sm"><Download size={14} /> Agenda</button>
+                    <button onClick={() => generateICSForTeacher(data, calendarSettings, teacher.id)} className="flex items-center gap-1 bg-indigo-600 text-white px-2 py-1.5 rounded text-xs font-medium hover:bg-indigo-700 shadow-sm"><Download size={14} /> Agenda</button>
                   </div>
                 </div>
 
@@ -1385,7 +1385,7 @@ const LessonCalculator = ({ data, calendarSettings }) => {
       case 1: return 'bg-sky-100 text-sky-700';
       case 2: return 'bg-amber-100 text-amber-700';
       case 3: return 'bg-orange-100 text-orange-700';
-      case 4: return 'bg-cyan-100 text-cyan-700';
+      case 4: return 'bg-sky-100 text-sky-700';
       default: return 'bg-slate-100 text-slate-700';
     }
   };
@@ -1450,7 +1450,7 @@ const LessonCalculator = ({ data, calendarSettings }) => {
         <div className="bg-slate-50 border border-slate-200 rounded p-3 lg:col-span-2 flex items-center justify-between">
           <div className="text-xs text-slate-500">Exportação</div>
           <div className="flex gap-2">
-            <button onClick={exportExcel} className="flex items-center gap-2 bg-emerald-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-emerald-700" title="Baixar planilha CSV"><FileText size={14} /> Excel</button>
+            <button onClick={exportExcel} className="flex items-center gap-2 bg-sky-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-sky-700" title="Baixar planilha CSV"><FileText size={14} /> Excel</button>
 
             <button onClick={() => exportPDF()} className="flex items-center gap-2 bg-blue-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-blue-700"><FileText size={14} /> PDF ({selectedClasses.length === 0 ? 'todas as turmas' : getDropdownLabel()})</button>
           </div>

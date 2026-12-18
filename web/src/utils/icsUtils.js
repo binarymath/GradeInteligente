@@ -5,10 +5,10 @@ const getHexFromTailwind = (twClass) => {
     if (!twClass) return '#4285F4'; // Blue default
     if (twClass.startsWith('#')) return twClass; // Native HEX
     if (twClass.includes('orange')) return '#F97316';
-    if (twClass.includes('teal')) return '#14B8A6';
+    if (twClass.includes('sky') || twClass.includes('teal')) return '#0EA5E9';
     if (twClass.includes('blue')) return '#3B82F6';
     if (twClass.includes('purple') || twClass.includes('indigo')) return '#8B5CF6';
-    if (twClass.includes('emerald') || twClass.includes('green')) return '#10B981';
+    if (twClass.includes('emerald') || twClass.includes('green')) return '#0284C7';
     if (twClass.includes('pink') || twClass.includes('rose')) return '#EC4899';
     if (twClass.includes('red')) return '#EF4444';
     if (twClass.includes('yellow')) return '#F59E0B';

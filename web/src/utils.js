@@ -3,7 +3,7 @@ export const uid = () => Math.random().toString(36).substr(2, 9);
 export const DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'];
 
 export const COLORS = [
-  { bg: 'bg-emerald-100', text: 'text-emerald-800', border: 'border-emerald-300' },
+  { bg: 'bg-sky-100', text: 'text-sky-800', border: 'border-sky-300' },
   { bg: 'bg-blue-100', text: 'text-blue-800', border: 'border-blue-300' },
   { bg: 'bg-indigo-100', text: 'text-indigo-800', border: 'border-indigo-300' },
   { bg: 'bg-violet-100', text: 'text-violet-800', border: 'border-violet-300' },

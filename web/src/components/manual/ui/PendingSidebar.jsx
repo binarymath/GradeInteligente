@@ -81,7 +81,7 @@ const PendingSidebar = ({
                         <div className="space-y-1">
                             {manualLog.slice(0, 5).map((log, i) => (
                                 <div key={i} className="text-xs text-slate-600 bg-slate-50 p-2 rounded border border-slate-100 flex items-start gap-2">
-                                    <span className="text-green-500 mt-0.5">✓</span>
+                                    <span className="text-sky-500 mt-0.5">✓</span>
                                     {log}
                                 </div>
                             ))}
@@ -93,7 +93,7 @@ const PendingSidebar = ({
                 <div>
                     <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Aulas Faltantes</h4>
                     {pendingItems.length === 0 ? (
-                        <div className="text-sm text-green-600 flex items-center gap-2 bg-green-50 p-3 rounded-lg border border-green-100">
+                        <div className="text-sm text-sky-700 flex items-center gap-2 bg-sky-50 p-3 rounded-lg border border-sky-100">
                             <span>🎉</span> Nenhuma pendência encontrada!
                         </div>
                     ) : (
@@ -147,7 +147,7 @@ const PendingSidebar = ({
                 >
                     <div className="font-bold mb-2 border-b border-slate-600 pb-1 flex justify-between">
                         <span>Alocações Atuais</span>
-                        <span className="text-emerald-400">{tooltip.allocations.length}/{tooltip.total}</span>
+                        <span className="text-sky-400">{tooltip.allocations.length}/{tooltip.total}</span>
                     </div>
                     {tooltip.allocations.length === 0 ? (
                         <div className="text-slate-400 italic">Nenhuma aula alocada ainda.</div>

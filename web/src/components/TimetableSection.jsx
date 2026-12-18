@@ -262,25 +262,25 @@ const TimetableSection = ({
           </div>
 
           {/* NOVA SEÇÃO: Eventos de Dia Específico */}
-          <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-200 rounded-xl p-5 shadow-sm">
+          <div className="bg-gradient-to-br from-sky-50 to-indigo-50 border-2 border-sky-200 rounded-xl p-5 shadow-sm">
             <div className="flex items-center gap-2 mb-3">
-              <Calendar className="w-5 h-5 text-emerald-600" />
-              <h4 className="font-bold text-emerald-800 text-base">Eventos de Dia Específico</h4>
+              <Calendar className="w-5 h-5 text-sky-600" />
+              <h4 className="font-bold text-sky-900 text-base">Eventos de Dia Específico</h4>
             </div>
             <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              <span className="font-semibold text-emerald-700">Sobrescrever grade de um dia:</span> Crie eventos para dias específicos (ex: reunião, formatura, apresentação) que substituem a grade normal.
+              <span className="font-semibold text-sky-700">Sobrescrever grade de um dia:</span> Crie eventos para dias específicos (ex: reunião, formatura, apresentação) que substituem a grade normal.
               Depois baixe um .ics incremental apenas com esses dias para atualizar sua agenda.
             </p>
 
             {!isAddingSpecificDay ? (
               <button
                 onClick={() => setIsAddingSpecificDay(true)}
-                className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 shadow-sm flex items-center gap-2 transition-colors"
+                className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 shadow-sm flex items-center gap-2 transition-colors"
               >
                 <Plus size={16} /> Criar Evento de Dia Específico
               </button>
             ) : (
-              <div className="bg-white rounded-lg p-4 border border-emerald-300 shadow-sm space-y-3">
+              <div className="bg-white rounded-lg p-4 border border-sky-300 shadow-sm space-y-3">
                 <div className="grid md:grid-cols-2 gap-3">
                   <div className="flex flex-col">
                     <label className="text-xs font-semibold text-slate-700 mb-1">Data do Evento</label>
@@ -288,7 +288,7 @@ const TimetableSection = ({
                       type="date"
                       value={specificDayDate}
                       onChange={e => setSpecificDayDate(e.target.value)}
-                      className="border rounded px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
+                      className="border rounded px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
                     />
                   </div>
                   <div className="flex flex-col">
@@ -298,7 +298,7 @@ const TimetableSection = ({
                       value={specificDayTitle}
                       onChange={e => setSpecificDayTitle(e.target.value)}
                       placeholder="Ex: Reunião de Pais, Formatura, etc."
-                      className="border rounded px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
+                      className="border rounded px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
                     />
                   </div>
                 </div>
@@ -309,13 +309,13 @@ const TimetableSection = ({
                     onChange={e => setSpecificDayDescription(e.target.value)}
                     placeholder="Descreva o evento e como a grade será modificada..."
                     rows="2"
-                    className="border rounded px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
+                    className="border rounded px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
                   />
                 </div>
                 <div className="flex gap-2">
                   <button
                     onClick={addSpecificDayEvent}
-                    className="bg-emerald-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-emerald-700 flex items-center gap-1"
+                    className="bg-indigo-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-indigo-700 flex items-center gap-1"
                   >
                     <Plus size={16} /> Adicionar
                   </button>
@@ -337,13 +337,13 @@ const TimetableSection = ({
             {/* Lista de eventos específicos cadastrados */}
             {calendarSettings.specificDayEvents && calendarSettings.specificDayEvents.length > 0 && (
               <div className="mt-4">
-                <div className="text-xs font-bold text-emerald-700 mb-2">Eventos Específicos Cadastrados</div>
-                <ul className="divide-y divide-emerald-100 bg-white border border-emerald-200 rounded-lg shadow-sm">
+                <div className="text-xs font-bold text-sky-700 mb-2">Eventos Específicos Cadastrados</div>
+                <ul className="divide-y divide-sky-100 bg-white border border-sky-200 rounded-lg shadow-sm">
                   {calendarSettings.specificDayEvents.map(ev => (
-                    <li key={ev.id} className="flex items-start justify-between px-4 py-3 hover:bg-emerald-50 transition-colors">
+                    <li key={ev.id} className="flex items-start justify-between px-4 py-3 hover:bg-sky-50 transition-colors">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <Calendar size={14} className="text-emerald-600" />
+                          <Calendar size={14} className="text-sky-600" />
                           <span className="font-bold text-slate-800 text-sm">{ev.title}</span>
                         </div>
                         <div className="text-xs text-slate-600">

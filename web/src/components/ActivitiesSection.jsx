@@ -172,7 +172,7 @@ const ActivitiesSection = ({ data, setData }) => {
           </div>
         </div>
         <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex items-center gap-4">
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg"><Users size={24} /></div>
+          <div className="p-3 bg-sky-50 text-sky-600 rounded-lg"><Users size={24} /></div>
           <div>
             <p className="text-xs text-slate-500 font-medium uppercase">Professores Alocados</p>
             <h3 className="text-2xl font-bold text-slate-700">{uniqueTeachers} <span className="text-sm font-normal text-slate-400">/ {data.teachers.length}</span></h3>
@@ -210,9 +210,9 @@ const ActivitiesSection = ({ data, setData }) => {
                 <p className="text-[10px] text-blue-600 font-semibold uppercase">Qtde. Aulas</p>
                 <p className="text-xl font-bold text-blue-700">{teacherStats.totalLessons}</p>
               </div>
-              <div className="bg-emerald-50 px-4 py-2 rounded-lg border border-emerald-200">
-                <p className="text-[10px] text-emerald-600 font-semibold uppercase">Atribuições</p>
-                <p className="text-xl font-bold text-emerald-700">{teacherStats.activitiesCount}</p>
+              <div className="bg-sky-50 px-4 py-2 rounded-lg border border-sky-200">
+                <p className="text-[10px] text-sky-600 font-semibold uppercase">Atribuições</p>
+                <p className="text-xl font-bold text-sky-700">{teacherStats.activitiesCount}</p>
               </div>
               <div className="bg-indigo-50 px-4 py-2 rounded-lg border border-indigo-200">
                 <p className="text-[10px] text-indigo-600 font-semibold uppercase">Turmas</p>
@@ -263,11 +263,11 @@ const ActivitiesSection = ({ data, setData }) => {
               </div>
             </div>
             <div className="xl:col-span-3 group">
-              <label htmlFor="new-activity-subject" className="text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1"><BookOpen size={12} className="text-emerald-500" /> Matéria</label>
+              <label htmlFor="new-activity-subject" className="text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1"><BookOpen size={12} className="text-sky-500" /> Matéria</label>
               <div className="relative">
                 <select
                   id="new-activity-subject"
-                  className="peer w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500 bg-white/80 backdrop-blur-sm transition-all focus:border-emerald-500"
+                  className="peer w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white/80 backdrop-blur-sm transition-all focus:border-indigo-500"
                   value={newActivity.subjectId}
                   onChange={e => setNewActivity({ ...newActivity, subjectId: e.target.value })}
                   aria-label="Selecionar matéria"
@@ -355,7 +355,7 @@ const ActivitiesSection = ({ data, setData }) => {
                   <div className="md:col-span-4">
                     <label className="text-[10px] font-semibold text-slate-600 mb-1 block">Matéria</label>
                     <select
-                      className="w-full border border-slate-300 rounded px-2 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full border border-slate-300 rounded px-2 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                       value={act.subjectId}
                       onChange={e => {
                         const updated = [...multipleActivities];
@@ -450,14 +450,14 @@ const ActivitiesSection = ({ data, setData }) => {
 
           {!bulkMode ? (
             <>
-              <div className="flex items-center gap-1"><BookOpen size={12} className="text-emerald-500" /> <span className="font-medium">{newActivity.subjectId ? data.subjects.find(s => s.id === newActivity.subjectId)?.name : 'Matéria não selecionada'}</span></div>
+              <div className="flex items-center gap-1"><BookOpen size={12} className="text-sky-500" /> <span className="font-medium">{newActivity.subjectId ? data.subjects.find(s => s.id === newActivity.subjectId)?.name : 'Matéria não selecionada'}</span></div>
               <div className="flex items-center gap-1"><Layout size={12} className="text-indigo-500" /> <span className="font-medium">{newActivity.classId ? data.classes.find(c => c.id === newActivity.classId)?.name : 'Turma não selecionada'}</span></div>
               <div className="flex items-center gap-1"><Layers size={12} className="text-purple-500" /> <span className="font-medium">{newActivity.quantity || 0} aulas</span></div>
             </>
           ) : (
             <>
               <div className="flex items-center gap-1"><Layers size={12} className="text-purple-500" /> <span className="font-medium">{multipleActivities.filter(a => a.subjectId && a.classId).length} atribuições configuradas</span></div>
-              <div className="flex items-center gap-1"><BookOpen size={12} className="text-emerald-500" /> <span className="font-medium">Total: {multipleActivities.reduce((acc, curr) => acc + (Number(curr.quantity) || 0), 0)} aulas</span></div>
+              <div className="flex items-center gap-1"><BookOpen size={12} className="text-sky-500" /> <span className="font-medium">Total: {multipleActivities.reduce((acc, curr) => acc + (Number(curr.quantity) || 0), 0)} aulas</span></div>
             </>
           )}
         </div>
@@ -562,8 +562,8 @@ const ActivitiesSection = ({ data, setData }) => {
                       {/* Resumo de disponibilidade do professor */}
                       <div className="flex items-center justify-between text-[11px] pt-0.5">
                         {unavailableSummary.totalBlocked === 0 ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                            <CheckCircle2 size={13} className="text-emerald-600" />
+                          <span className="inline-flex items-center gap-1 text-indigo-700 font-medium">
+                            <CheckCircle2 size={13} className="text-indigo-600" />
                             Disponível em todos os horários
                           </span>
                         ) : (

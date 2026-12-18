@@ -70,8 +70,8 @@ const TeacherCard = ({
 
         {/* Resumo de Disponibilidade / H. Extra Classe */}
         {unavailableSummary.totalBlocked === 0 ? (
-          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 px-3 py-2.5 flex items-center gap-2 text-xs text-emerald-800">
-            <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+          <div className="rounded-xl bg-sky-50/70 border border-sky-200/80 px-3 py-2.5 flex items-center gap-2 text-xs text-sky-800">
+            <CheckCircle2 size={15} className="text-sky-600 shrink-0" />
             <span className="font-medium">Disponível em todos os horários</span>
           </div>
         ) : (

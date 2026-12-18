@@ -31,9 +31,9 @@ export const SHIFTS = [
     value: 'Integral (Manhã e Tarde)',
     shortLabel: 'Integral (M+T)',
     Icon: Layers,
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm',
-    headerBg: 'bg-emerald-50/70 text-emerald-800 border-emerald-200/80',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    activeClass: 'bg-sky-600 text-white border-sky-600 shadow-sm',
+    headerBg: 'bg-sky-50/70 text-sky-800 border-sky-200/80',
   },
   {
     value: 'Integral (Tarde e Noite)',
@@ -62,7 +62,7 @@ export const getShiftMeta = (shiftValue) => {
 
 // Cores sólidas para barra de acento e seletor de cor correspondendo 1:1 a COLORS em utils.js
 export const SUBJECT_COLOR_META = [
-  { name: 'Esmeralda', bar: 'bg-emerald-500', swatch: 'bg-emerald-500', ring: 'ring-emerald-400' },
+  { name: 'Celeste', bar: 'bg-sky-500', swatch: 'bg-sky-500', ring: 'ring-sky-400' },
   { name: 'Azul', bar: 'bg-blue-500', swatch: 'bg-blue-500', ring: 'ring-blue-400' },
   { name: 'Índigo', bar: 'bg-indigo-500', swatch: 'bg-indigo-500', ring: 'ring-indigo-400' },
   { name: 'Violeta', bar: 'bg-violet-500', swatch: 'bg-violet-500', ring: 'ring-violet-400' },
@@ -87,12 +87,12 @@ export const getSafeSubjectColor = (colorIndex) => {
 const AVATAR_PALETTES = [
   'bg-indigo-100 text-indigo-700 border-indigo-200',
   'bg-blue-100 text-blue-700 border-blue-200',
-  'bg-emerald-100 text-emerald-700 border-emerald-200',
+  'bg-sky-100 text-sky-700 border-sky-200',
   'bg-violet-100 text-violet-700 border-violet-200',
   'bg-amber-100 text-amber-800 border-amber-200',
   'bg-rose-100 text-rose-700 border-rose-200',
-  'bg-cyan-100 text-cyan-800 border-cyan-200',
-  'bg-teal-100 text-teal-800 border-teal-200',
+  'bg-purple-100 text-purple-800 border-purple-200',
+  'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200',
 ];
 
 export const getTeacherAvatar = (name = '') => {

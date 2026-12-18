@@ -113,7 +113,7 @@ const ExportButtons = ({
         })}
         disabled={disabled}
         title="Exportar Excel"
-        className={`${commonCls} bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700`}
+        className={`${commonCls} bg-sky-600 border-sky-600 text-white hover:bg-sky-700`}
       >
         <Download size={14} /> <span className="sr-only">Excel</span>
       </button>

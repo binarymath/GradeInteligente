@@ -37,7 +37,7 @@ const ResolutionModal = ({ resolveModal, onClose, onApply, data }) => {
                                     <div className="text-xs">
                                         {s.type === 'direct' && (
                                             <div>
-                                                <span className="font-bold text-green-700 uppercase mr-2 text-[10px]">Livre</span>
+                                                <span className="font-bold text-sky-700 uppercase mr-2 text-[10px]">Livre</span>
                                                 Adicionar em <strong>{s.day} {s.time}</strong>
                                                 <div className="text-slate-500 mt-1">Prof: {s.teacherName}</div>
                                             </div>
