@@ -200,25 +200,27 @@ export const getClassWeeklySummary = (cls, timeSlots = []) => {
  */
 export const getBreakSlotMeta = (type = '') => {
   const normalized = String(type).toLowerCase().trim();
+  const subtleBadgeClass = 'bg-slate-50/80 text-slate-500 border-slate-200/70';
+
   if (normalized === 'intervalo') {
     return {
       label: 'Intervalo',
       Icon: Coffee,
-      badgeClass: 'bg-orange-50 text-orange-700 border-orange-200/80',
+      badgeClass: subtleBadgeClass,
     };
   }
   if (normalized === 'almoco' || normalized === 'almoço') {
     return {
       label: 'Almoço',
       Icon: Utensils,
-      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
+      badgeClass: subtleBadgeClass,
     };
   }
   if (normalized === 'jantar') {
     return {
       label: 'Jantar',
       Icon: Utensils,
-      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+      badgeClass: subtleBadgeClass,
     };
   }
   const fallbackLabel = type
@@ -227,7 +229,7 @@ export const getBreakSlotMeta = (type = '') => {
   return {
     label: fallbackLabel,
     Icon: Clock,
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    badgeClass: subtleBadgeClass,
   };
 };
 

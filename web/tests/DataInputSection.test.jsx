@@ -296,7 +296,7 @@ describe('DataInputSection (Cadastro reconstruído em Cards)', () => {
 
     expect(container.textContent).toContain('6º Ano A');
     expect(container.textContent).toContain('14 aula(s)/sem');
-    expect(container.textContent).toContain('Intervalos e pausas');
+    expect(container.textContent).toContain('Pausas:');
     expect(container.textContent).toContain('Intervalo');
     expect(container.textContent).toContain('08:40–09:00');
     expect(container.textContent).toContain('7º Ano B');
