@@ -55,12 +55,27 @@ describe('spreadsheetImportService & spreadsheetTemplateService', () => {
 
     expect(result.isValid).toBe(true);
     expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
     expect(result.summary.lessonSlotsCount).toBe(5);
     expect(result.summary.classesCount).toBe(2);
     expect(result.summary.teachersCount).toBe(3);
-    expect(result.summary.subjectsCount).toBe(3);
-    expect(result.summary.activitiesCount).toBe(6);
-    expect(result.summary.totalWeeklyLessons).toBe(24);
+    expect(result.summary.subjectsCount).toBe(4);
+    expect(result.summary.activitiesCount).toBe(8);
+    expect(result.summary.totalWeeklyLessons).toBe(28);
+    expect(result.summary.syncRulesCount).toBe(1);
+
+    // Verifica conversão de regra síncrona de exemplo na guia 5_Sincronas
+    const syncSubject = result.data.subjects.find((s) => s.name === 'Orientação de Estudos');
+    expect(syncSubject).toBeTruthy();
+    expect(syncSubject.isSynchronous).toBe(true);
+    expect(syncSubject.synchronousConfigs).toHaveLength(1);
+    expect(syncSubject.synchronousConfigs[0]).toMatchObject({
+      name: '6º Anos Manhã',
+      days: ['Quarta'],
+      timeSlots: ['Quarta-0', 'Quarta-1'],
+      isActive: true,
+    });
+    expect(syncSubject.synchronousConfigs[0].classes).toHaveLength(2);
 
     // Verifica conversão de indisponibilidade (Fábio: Segunda 07:00 -> Segunda-0; Carlos: Sexta Todos -> 5 slots de aula)
     const fabio = result.data.teachers.find((t) => t.name === 'Fábio de Sousa');

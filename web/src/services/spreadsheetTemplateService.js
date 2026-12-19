@@ -137,13 +137,18 @@ export async function buildTemplateWorkbook() {
     ['Maria Almeida', 'Português', '6º Ano B', 5, 'Sim', 'Manhã'],
     ['Carlos Silva', 'História', '6º Ano A', 2, 'Não', 'Manhã'],
     ['Carlos Silva', 'História', '6º Ano B', 2, 'Não', 'Manhã'],
+    ['Fábio de Sousa', 'Orientação de Estudos', '6º Ano A', 2, 'Não', 'Manhã'],
+    ['Maria Almeida', 'Orientação de Estudos', '6º Ano B', 2, 'Não', 'Manhã'],
   ].forEach((r) => wsAtribuicoes.addRow(r));
-  styleHeaderRow(wsAtribuicoes, [24, 22, 18, 16, 14, 26]);
+  styleHeaderRow(wsAtribuicoes, [24, 26, 18, 16, 14, 26]);
 
   // ── Guia 5: 5_Sincronas (Opcional) ────────────────────────────────────────
   const wsSincronas = workbook.addWorksheet('5_Sincronas');
   wsSincronas.addRow(['Materia', 'Regra', 'Turmas', 'Horarios']);
-  styleHeaderRow(wsSincronas, [24, 24, 30, 34]);
+  [
+    ['Orientação de Estudos', '6º Anos Manhã', '6º Ano A, 6º Ano B', 'Quarta 07:00; Quarta 07:50'],
+  ].forEach((r) => wsSincronas.addRow(r));
+  styleHeaderRow(wsSincronas, [26, 24, 30, 34]);
 
   return workbook;
 }

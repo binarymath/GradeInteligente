@@ -1,4 +1,4 @@
-import { Sun, Sunset, Moon, Layers } from 'lucide-react';
+import { Sun, Sunset, Moon, Layers, Coffee, Utensils, Clock } from 'lucide-react';
 import { COLORS, DAYS } from '../../utils';
 import { classifySlotShift, computeSlotShift } from '../../utils/time';
 
@@ -192,6 +192,145 @@ export const getClassWeeklySummary = (cls, timeSlots = []) => {
     totalLessonSlots,
     hasActiveSlots: totalSlots > 0,
   };
+};
+
+/**
+ * Metadados visuais (rótulo, ícone e cor) para horários não-aula
+ * (intervalos, almoço, jantar ou outros tipos cadastrados).
+ */
+export const getBreakSlotMeta = (type = '') => {
+  const normalized = String(type).toLowerCase().trim();
+  if (normalized === 'intervalo') {
+    return {
+      label: 'Intervalo',
+      Icon: Coffee,
+      badgeClass: 'bg-orange-50 text-orange-700 border-orange-200/80',
+    };
+  }
+  if (normalized === 'almoco' || normalized === 'almoço') {
+    return {
+      label: 'Almoço',
+      Icon: Utensils,
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    };
+  }
+  if (normalized === 'jantar') {
+    return {
+      label: 'Jantar',
+      Icon: Utensils,
+      badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+    };
+  }
+  const fallbackLabel = type
+    ? String(type).charAt(0).toUpperCase() + String(type).slice(1)
+    : 'Pausa';
+  return {
+    label: fallbackLabel,
+    Icon: Clock,
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
+};
+
+/**
+ * Retorna os horários não-aula (intervalo, almoço, jantar, etc.) associados à turma.
+ * - Prioriza pausas explicitamente marcadas em `activeSlotsByDay` / `activeSlots`.
+ * - Caso nenhuma pausa tenha sido marcada individualmente (ex.: após importar planilha ou
+ *   usar "Marcar todas as aulas"), exibe as pausas configuradas para o turno da turma.
+ */
+export const getClassBreakSlots = (cls, timeSlots = []) => {
+  if (!cls || !Array.isArray(timeSlots) || timeSlots.length === 0) return [];
+
+  const slotById = new Map(timeSlots.map((s) => [s.id, s]));
+  const explicitDaysBySlotId = new Map();
+  const activeLessonShifts = new Set();
+  const classActiveDays = new Set();
+
+  if (cls.activeSlotsByDay && Object.keys(cls.activeSlotsByDay).length > 0) {
+    DAYS.forEach((_, dayIdx) => {
+      const ids = cls.activeSlotsByDay[dayIdx] || [];
+      if (!Array.isArray(ids) || ids.length === 0) return;
+      ids.forEach((id) => {
+        const slot = slotById.get(id);
+        if (!slot) return;
+        if (slot.type === 'aula') {
+          classActiveDays.add(dayIdx);
+          activeLessonShifts.add(computeSlotShift(slot));
+        } else if (slot.type) {
+          if (!explicitDaysBySlotId.has(id)) explicitDaysBySlotId.set(id, []);
+          explicitDaysBySlotId.get(id).push(dayIdx);
+        }
+      });
+    });
+  } else if (Array.isArray(cls.activeSlots) && cls.activeSlots.length > 0) {
+    const allDays = DAYS.map((_, i) => i);
+    cls.activeSlots.forEach((id) => {
+      const slot = slotById.get(id);
+      if (!slot) return;
+      if (slot.type === 'aula') {
+        allDays.forEach((d) => classActiveDays.add(d));
+        activeLessonShifts.add(computeSlotShift(slot));
+      } else if (slot.type) {
+        explicitDaysBySlotId.set(id, allDays);
+      }
+    });
+  }
+
+  const dedupeSlots = (items) => {
+    const seen = new Set();
+    return items.filter((item) => {
+      const key = `${item.type}|${item.start}|${item.end}|${(item.activeDays || []).join(',')}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+
+  // 1. Se houver pausas explicitamente selecionadas na turma, respeita essa seleção
+  if (explicitDaysBySlotId.size > 0) {
+    const activeDayList = Array.from(classActiveDays).sort((a, b) => a - b);
+    const explicit = timeSlots
+      .filter((slot) => explicitDaysBySlotId.has(slot.id))
+      .map((slot) => {
+        const days = explicitDaysBySlotId.get(slot.id);
+        const isSubsetOfActiveDays =
+          activeDayList.length > 0
+            ? activeDayList.some((d) => !days.includes(d))
+            : days.length < DAYS.length;
+        return {
+          ...slot,
+          activeDays: days,
+          showDays: isSubsetOfActiveDays,
+          isExplicit: true,
+        };
+      });
+    return dedupeSlots(explicit);
+  }
+
+  // 2. Caso contrário, busca as pausas compatíveis com o turno da turma
+  const compatibleBreaks = getCompatibleSlotsForClassShift(timeSlots, cls.shift).filter(
+    (slot) => slot.type && slot.type !== 'aula'
+  );
+  if (compatibleBreaks.length === 0) return [];
+
+  let scopedBreaks = compatibleBreaks;
+  if (activeLessonShifts.size > 0) {
+    const preferredShiftSet = new Set([...activeLessonShifts, cls.shift]);
+    const matching = compatibleBreaks.filter((slot) =>
+      preferredShiftSet.has(computeSlotShift(slot))
+    );
+    if (matching.length > 0) {
+      scopedBreaks = matching;
+    }
+  }
+
+  return dedupeSlots(
+    scopedBreaks.map((slot) => ({
+      ...slot,
+      activeDays: null,
+      showDays: false,
+      isExplicit: false,
+    }))
+  );
 };
 
 /**

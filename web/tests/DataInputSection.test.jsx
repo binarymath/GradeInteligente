@@ -6,6 +6,8 @@ import DataInputSection from '../src/components/DataInputSection';
 import {
   getSafeSubjectColor,
   getClassWeeklySummary,
+  getClassBreakSlots,
+  getBreakSlotMeta,
   getTeacherUnavailableSummary,
   getCompatibleSlotsForEntityShifts,
 } from '../src/components/registration/constants';
@@ -147,6 +149,48 @@ describe('Helpers da Seção de Cadastro (constants.js)', () => {
     const morningSlots = getCompatibleSlotsForEntityShifts(indexed, ['Manhã']);
     expect(morningSlots.map((s) => s.originalIndex)).toEqual([0, 1, 2, 3]);
   });
+
+  it('identifica intervalos, almoços, jantares e pausas customizadas da turma quando existirem', () => {
+    const extendedSlots = [
+      ...SAMPLE_TIME_SLOTS,
+      { id: 'slot-lunch', start: '12:00', end: '13:00', type: 'almoco', shift: 'Integral (Manhã e Tarde)' },
+      { id: 'slot-dinner', start: '19:00', end: '19:30', type: 'jantar', shift: 'Noite' },
+      { id: 'slot-custom', start: '15:00', end: '15:20', type: 'lanche', shift: 'Integral (Manhã e Tarde)' },
+    ];
+
+    const sample = createSampleData();
+    // 6º Ano A (Manhã) tem Intervalo 08:40–09:00 no turno
+    const morningBreaks = getClassBreakSlots(sample.classes[0], extendedSlots);
+    expect(morningBreaks).toHaveLength(1);
+    expect(morningBreaks[0]).toMatchObject({ type: 'intervalo', start: '08:40', end: '09:00' });
+
+    // 7º Ano B (Tarde) não tem pausas cadastradas no turno da Tarde
+    const afternoonBreaks = getClassBreakSlots(sample.classes[1], extendedSlots);
+    expect(afternoonBreaks).toHaveLength(0);
+
+    // Turma Integral com pausas explícitas em dias específicos
+    const integralClass = {
+      id: 'cls-int',
+      name: '1ª Série Integral',
+      shift: 'Integral (Manhã e Tarde)',
+      activeSlotsByDay: {
+        0: ['slot-0', 'slot-lunch'],
+        1: ['slot-0', 'slot-lunch', 'slot-custom'],
+        2: ['slot-0', 'slot-lunch'],
+      },
+    };
+    const explicitBreaks = getClassBreakSlots(integralClass, extendedSlots);
+    expect(explicitBreaks.map((b) => b.type)).toEqual(['almoco', 'lanche']);
+    expect(explicitBreaks[0].showDays).toBe(false);
+    expect(explicitBreaks[1].showDays).toBe(true);
+    expect(explicitBreaks[1].activeDays).toEqual([1]);
+
+    // Metadados de rótulo
+    expect(getBreakSlotMeta('intervalo').label).toBe('Intervalo');
+    expect(getBreakSlotMeta('almoco').label).toBe('Almoço');
+    expect(getBreakSlotMeta('jantar').label).toBe('Jantar');
+    expect(getBreakSlotMeta('lanche').label).toBe('Lanche');
+  });
 });
 
 describe('DataInputSection (Cadastro reconstruído em Cards)', () => {
@@ -252,6 +296,9 @@ describe('DataInputSection (Cadastro reconstruído em Cards)', () => {
 
     expect(container.textContent).toContain('6º Ano A');
     expect(container.textContent).toContain('14 aula(s)/sem');
+    expect(container.textContent).toContain('Intervalos e pausas');
+    expect(container.textContent).toContain('Intervalo');
+    expect(container.textContent).toContain('08:40–09:00');
     expect(container.textContent).toContain('7º Ano B');
     expect(container.textContent).toContain('Sem horários ativos configurados');
 

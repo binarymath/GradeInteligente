@@ -1104,7 +1104,7 @@ const App = () => {
               title="Importar Planilha do Google Drive / Excel"
             >
               <FileSpreadsheet size={16} className="text-indigo-600" />
-              <span className="hidden md:inline">Importar Planilha</span>
+              <span className="hidden sm:inline">Planilha</span>
             </button>
             <input type="file" ref={fileInputRef} onChange={handleImportState} style={{ display: 'none' }} accept=".json" />
             <button onClick={() => fileInputRef.current.click()} className="flex items-center gap-2 bg-blue-900 text-white px-3 py-1.5 rounded-lg hover:bg-blue-800 transition-colors text-sm font-medium" title="Importar Backup"><Upload size={16} /> <span className="hidden sm:inline">Restaurar</span></button>
@@ -1114,7 +1114,7 @@ const App = () => {
         <div className="flex-1 p-2 lg:p-4 overflow-y-auto">
           {view === 'about' && <AboutSection />}
           {view === 'data' && subView === 'timeSettings' && <TimeSettingsSection data={data} setData={setData} />}
-          {view === 'data' && subView !== 'timeSettings' && <DataInputSection data={data} setData={setData} subView={subView} setSubView={setSubView} calendarSettings={calendarSettings} onOpenSheetImport={() => setIsSheetImportOpen(true)} />}
+          {view === 'data' && subView !== 'timeSettings' && <DataInputSection data={data} setData={setData} subView={subView} setSubView={setSubView} calendarSettings={calendarSettings} />}
           {view === 'activities' && <ActivitiesSection data={data} setData={setData} />}
           {view === 'manualEdit' && <ManualEditSection data={data} setData={setData} />}
           {view === 'generate' && (

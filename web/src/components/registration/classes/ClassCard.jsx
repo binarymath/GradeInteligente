@@ -8,7 +8,12 @@ import {
   Calendar,
 } from 'lucide-react';
 import { DAYS } from '../../../utils';
-import { getClassWeeklySummary, getShiftMeta } from '../constants';
+import {
+  getBreakSlotMeta,
+  getClassBreakSlots,
+  getClassWeeklySummary,
+  getShiftMeta,
+} from '../constants';
 
 /**
  * Card visual de Turma com mini-mapa de horários ativos (SEG-SEX) e barra de carga horária.
@@ -24,6 +29,7 @@ const ClassCard = ({
   const shiftMeta = getShiftMeta(cls.shift);
   const ShiftIcon = shiftMeta.Icon;
   const summary = getClassWeeklySummary(cls, timeSlots);
+  const breakSlots = getClassBreakSlots(cls, timeSlots);
 
   const capacity = summary.totalLessonSlots || summary.totalSlots;
   const fillPct = capacity > 0 ? Math.min(100, Math.round((stats.weeklyLessons / capacity) * 100)) : 0;
@@ -115,6 +121,43 @@ const ClassCard = ({
               </p>
             </div>
           </button>
+        )}
+
+        {/* Horários de intervalos, almoços e demais pausas (quando existir) */}
+        {breakSlots.length > 0 && (
+          <div className="space-y-1.5">
+            <span className="block text-[11px] font-semibold text-slate-500">
+              Intervalos e pausas
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {breakSlots.map((slot) => {
+                const meta = getBreakSlotMeta(slot.type);
+                const BreakIcon = meta.Icon;
+                const timeRange = `${slot.start}–${slot.end}`;
+                const shortDays =
+                  slot.showDays && Array.isArray(slot.activeDays) && slot.activeDays.length > 0
+                    ? slot.activeDays.map((dIdx) => DAYS[dIdx]?.substring(0, 3).toUpperCase()).filter(Boolean).join(', ')
+                    : '';
+                const fullDays =
+                  slot.showDays && Array.isArray(slot.activeDays) && slot.activeDays.length > 0
+                    ? ` (${slot.activeDays.map((dIdx) => DAYS[dIdx]).filter(Boolean).join(', ')})`
+                    : '';
+
+                return (
+                  <span
+                    key={slot.id}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${meta.badgeClass}`}
+                    title={`${meta.label}: ${slot.start} às ${slot.end}${fullDays}`}
+                  >
+                    <BreakIcon size={11} className="shrink-0" />
+                    <span className="font-semibold">{meta.label}</span>
+                    <span className="opacity-80">{timeRange}</span>
+                    {shortDays && <span className="text-[10px] opacity-75">({shortDays})</span>}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {/* Progresso de atribuições */}

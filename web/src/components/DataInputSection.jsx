@@ -8,7 +8,6 @@ import {
   Clock,
   Ban,
   ArrowRight,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { uid } from '../utils';
 import {
@@ -36,7 +35,6 @@ const DataInputSection = ({
   subView,
   setSubView,
   calendarSettings,
-  onOpenSheetImport,
 }) => {
   const activeTab = ['subjects', 'classes', 'teachers'].includes(subView)
     ? subView
@@ -505,22 +503,6 @@ const DataInputSection = ({
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
-      {onOpenSheetImport && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm">
-          <p className="text-xs text-slate-600">
-            Cadastre manualmente nos cards abaixo ou importe todos os dados de uma só vez via planilha.
-          </p>
-          <button
-            type="button"
-            onClick={onOpenSheetImport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-700 border border-indigo-200 hover:bg-indigo-50 transition-colors shrink-0"
-          >
-            <FileSpreadsheet size={14} />
-            Importar do Google Drive / Excel
-          </button>
-        </div>
-      )}
-
       {/* Navegação em Cards KPI */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {tabCards.map((tab) => {
